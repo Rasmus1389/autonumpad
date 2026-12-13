@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Autojourn Numpad — Mobile</title>
+  <link rel="manifest" href="manifest.json">
 <style>
   :root{
     --border:#999; --bg:#fff; --fg:#000; --muted:#666;
@@ -125,6 +126,10 @@
   .swatch{ display:inline-block; width:10px; height:10px; border:1px solid #999; margin-right:3px; vertical-align:middle;}
   @media (min-width:860px){ #legend{ display:block; } }
 </style>
+<script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js');
+</script>
+  
 </head>
 <body>
 
