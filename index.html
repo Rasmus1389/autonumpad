@@ -1,0 +1,1788 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Autojourn Numpad — Mobile</title>
+<style>
+  :root{
+    --border:#999; --bg:#fff; --fg:#000; --muted:#666;
+    --leaf:#f4f4f4; --branch:#e8eef7; --stair:#fff4e0; --num:#eafaf0; --region:#f7e8f7;
+    --anchor:#ddd; --stub:#fdecec;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html, body{ height:100%; }
+  body{
+    font-family: -apple-system, "Segoe UI", Arial, sans-serif;
+    margin:0; padding:0; background:#fafafa; color:var(--fg);
+    overflow:hidden; /* panes scroll internally; body itself doesn't */
+  }
+
+  /* ---------- page shell: sticky mobile tab bar + panes below ---------- */
+  #pageWrap{ display:flex; flex-direction:column; height:100dvh; height:100vh; }
+  #mobileTabs{
+    display:flex; flex:none; border-bottom:1px solid var(--border); background:#fff;
+    padding-top:env(safe-area-inset-top);
+  }
+  #mobileTabs button{
+    flex:1; padding:12px 6px; font-size:13.5px; font-weight:600; border:none;
+    background:#f4f4f4; color:var(--muted); touch-action:manipulation;
+  }
+  #mobileTabs button.active{ background:#eef2ff; color:#243b8f; }
+  #app{
+    display:flex; flex:1; min-height:0; /* min-height:0 lets children scroll instead of overflowing */
+  }
+  #left{
+    width:100%; min-width:0; border-right:1px solid var(--border);
+    display:flex; flex-direction:column; overflow:hidden; /* scrolling happens in #leftScroll only */
+  }
+  #leftScroll{
+    flex:1; min-height:0; overflow:auto; padding:14px;
+  }
+  #right{
+    display:none; width:100%; flex:1; padding:14px; overflow:auto; background:#fff;
+    padding-bottom:calc(14px + env(safe-area-inset-bottom));
+  }
+  body.view-journal #left{ display:none; }
+  body.view-journal #right{ display:block; }
+
+  /* ---------- desktop: restore original side-by-side layout ---------- */
+  @media (min-width:860px){
+    body{ overflow:auto; }
+    #mobileTabs{ display:none; }
+    #app{ height:100vh; min-height:600px; }
+    #left{ width:46%; min-width:340px; display:flex !important; }
+    #right{ flex:1; display:block !important; }
+  }
+
+  h1{font-size:15px; margin:0 0 4px 0;}
+  .subtitle{font-size:11px; color:var(--muted); margin-bottom:10px;}
+  #breadcrumb{
+    font-size:11px; color:var(--muted); margin-bottom:8px; min-height:16px;
+    word-break:break-word;
+  }
+  #spineLabel{
+    font-size:12px; font-weight:600; margin-bottom:10px;
+    padding:6px 8px; background:#eef2ff; border:1px solid #c7d2ee; border-radius:4px;
+  }
+  #grid{
+    display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;
+    margin-bottom:8px;
+  }
+  #zeroRow{ display:grid; grid-template-columns:1fr; margin-bottom:12px; }
+  .cell{
+    min-height:74px; border:1px solid var(--border); border-radius:8px;
+    background:var(--leaf); padding:6px; font-size:13px; cursor:pointer;
+    display:flex; flex-direction:column; justify-content:center; text-align:center;
+    user-select:none; line-height:1.3; touch-action:manipulation;
+  }
+  @media (min-width:860px){
+    .cell{ min-height:64px; font-size:11.5px; border-radius:6px; }
+    #grid{ gap:6px; }
+  }
+  .cell:active{ transform:scale(0.96); background-color:#e8e8e8; }
+  .cell.branch{ background:var(--branch); font-weight:600; }
+  .cell.stair{ background:var(--stair); }
+  .cell.number{ background:var(--num); }
+  .cell.region{ background:var(--region); }
+  .cell.stub{ background:var(--stub); color:#a33; font-style:italic; }
+  .cell.empty{ visibility:hidden; cursor:default; }
+  .cell .key{ font-size:9.5px; color:var(--muted); margin-bottom:3px; }
+  .cell .cursel{ font-size:10px; color:#357; margin-top:3px; }
+  #controls{
+    display:flex; gap:6px; flex-wrap:wrap; flex:none;
+    padding:8px 14px calc(8px + env(safe-area-inset-bottom));
+    border-top:1px solid #eee; background:#fafafa;
+  }
+  button.navbtn{
+    font-size:11px; padding:6px 10px; border:1px solid var(--border);
+    background:#fff; border-radius:4px; cursor:pointer; touch-action:manipulation;
+  }
+  @media (max-width:859px){
+    button.navbtn{ flex:1 1 44%; padding:12px 8px; font-size:13px; min-height:44px; }
+  }
+  button.navbtn:hover{ background:#f0f0f0; }
+  button.navbtn:active{ background:#e4e4e4; }
+  #hint{
+    font-size:10.5px; color:var(--muted); margin-top:10px; border-top:1px solid #eee; padding-top:8px;
+  }
+  .hint-kbd{ display:none; }
+  .hint-touch{ display:inline; }
+  @media (min-width:860px){
+    .hint-kbd{ display:inline; }
+    .hint-touch{ display:none; }
+  }
+  #preview{
+    white-space:pre-wrap; font-family:"Courier New", monospace; font-size:13px;
+    line-height:1.55; border:1px solid var(--border); border-radius:6px; padding:12px;
+    background:#fcfcfc; min-height:400px;
+  }
+  .sectionHead{ font-weight:700; margin-top:10px; }
+  .missing{ color:#b00; }
+  .stubtext{ color:#b57; }
+  #legend{ font-size:10.5px; color:var(--muted); margin-top:10px; display:none; }
+  #legend span{ display:inline-block; margin-right:10px; }
+  .swatch{ display:inline-block; width:10px; height:10px; border:1px solid #999; margin-right:3px; vertical-align:middle;}
+  @media (min-width:860px){ #legend{ display:block; } }
+</style>
+</head>
+<body>
+
+<div id="pageWrap">
+  <div id="mobileTabs">
+    <button id="tabNumpad" class="active" onclick="showView('numpad')">🔢 Numpad</button>
+    <button id="tabJournal" onclick="showView('journal')">📄 Journal</button>
+  </div>
+  <div id="app">
+    <div id="left">
+      <div id="leftScroll">
+        <h1>Autojourn Numpad — mobil</h1>
+        <div class="subtitle">Touch build · live preview enabled</div>
+        <div id="spineLabel"></div>
+        <div id="breadcrumb"></div>
+        <div id="grid"></div>
+        <div id="zeroRow"></div>
+        <div id="legend">
+          <span><span class="swatch" style="background:var(--leaf)"></span>plain leaf</span>
+          <span><span class="swatch" style="background:var(--branch)"></span>branch</span>
+          <span><span class="swatch" style="background:var(--stair)"></span>stair (*)</span>
+          <span><span class="swatch" style="background:var(--num)"></span>number (**)</span>
+          <span><span class="swatch" style="background:var(--region)"></span>region (#)</span>
+          <span><span class="swatch" style="background:var(--stub)"></span>not yet defined</span>
+        </div>
+        <div id="hint">
+          <span class="hint-kbd">Keyboard: number keys 7/8/9/4/5/6/1/2/3/0 select cells · Backspace = back ·
+          ArrowUp/ArrowDown = spine · On touch devices: swipe right→left = back,
+          swipe up = spine down, swipe down = spine up.</span>
+          <span class="hint-touch">Tap a cell to select. Tap a stair cell (orange) again to cycle its grades.
+          Swipe right→left = back · swipe up = next line · swipe down = previous line.
+          Use the 📄 Journal tab above to check the note at any time.</span>
+        </div>
+      </div>
+      <div id="controls">
+        <button class="navbtn" onclick="goBack()">◀ Back (swipe R→L)</button>
+        <button class="navbtn" onclick="spineUp()">▲ Spine up (swipe ↑)</button>
+        <button class="navbtn" onclick="spineDown()">▼ Spine down (swipe ↓)</button>
+        <button class="navbtn" onclick="resetAll()">⟲ Reset all</button>
+      </div>
+    </div>
+    <div id="right">
+      <div id="preview"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+function showView(name){
+  document.body.classList.toggle('view-journal', name === 'journal');
+  document.getElementById('tabNumpad').classList.toggle('active', name !== 'journal');
+  document.getElementById('tabJournal').classList.toggle('active', name === 'journal');
+}
+</script>
+<script>
+
+/* ============================================================
+   ENGINE
+   Position in the spine = which "line" of the journal we are on.
+   Each spine stop owns its own groundfloor 3x3+0 grid.
+   A cell is either:
+     - a LEAF  (resolves a value immediately: plain / stair / number / region)
+     - a BRANCH (opens a nested grid; anchor = the label that got you there)
+   Groundfloor default = normal finding.
+   Basement (branch) default = least pathological state within that branch's
+   own cycle, i.e. index 0 of a stair inside a branch.
+   ============================================================ */
+
+// ---- STAIR (cycle-in-place, "*") helper ----
+// stair(options, label[, stateObj, field]): the plain 3-arg form writes its
+// cycled value through the generic setResolvedValue(currentStop, key, …)
+// path, same as before. The optional stateObj/field form (mirrors
+// single-leaf/multi-leaf) writes straight into a custom line-local state
+// object instead — needed for stairs nested inside a branch subgrid (e.g.
+// synkope), where currentStop() still resolves to the *outer* spine line,
+// so the generic path would silently write into a values[] slot that line
+// never actually reads.
+function stair(options, label, stateObj, field){ return { type:'stair', options, label, stateObj, field }; }
+// ---- NUMBER ("**") helper ----
+function num(unit, tmpl, label){ return { type:'number', unit, tmpl, label }; }
+// ---- REGION ("#") helper ----
+function region(list, tmpl, label){ return { type:'region', list, tmpl, label }; }
+// ---- plain leaf ----
+function leaf(text){ return { type:'plain', text }; }
+var scenarioState = { admissionType:null, age:null, sex:null };
+function admissionLeaf(text){ return { type:'scenario-admission', text }; }
+function ageSexLeaf(sex){ return { type:'scenario-agesex', sex }; }
+// ---- branch (opens sub-grid) ----
+function branch(grid, opts){ return { type:'branch', grid, ...opts }; }
+// FIXED 2026-09-10: these two wrap the ubiquitous "branch cell that opens a
+// full-screen picker" pattern (openStairPicker / openNumberEntryFor). Plain
+// branch(null, {label, onEnter: ...}) buried the target stateObj/field inside
+// the onEnter closure, so the grid cell had no way to show what was picked —
+// same "did it fire?" confusion as the RF/plain-cell bug, just for the whole
+// Ekko section instead of one field. Attaching stateObj/field onto the cell
+// itself lets cellCurrentLine() read the live value generically.
+function stairBranch(field, stateObj, options, label){
+  return branch(null, { label, stateObj, field, onEnter: () => openStairPicker(field, stateObj, options) });
+}
+function numBranch(field, stateObj, unit, tmpl, label){
+  return branch(null, { label, stateObj, field, onEnter: () => openNumberEntryFor(field, stateObj, unit, tmpl) });
+}
+// ---- stub: visibly not yet defined ----
+function stub(note){ return { type:'stub', note: note || 'ikke defineret endnu' }; }
+// ---- single-select leaf into an arbitrary state object's field ----
+// (like admissionLeaf, but generic — one tap sets stateObj[field]=text,
+// re-tapping a different option in the same grid just overwrites it.
+// Used where a symptom entry needs a plain single-choice grade spread
+// across several numpad keys instead of hidden behind one branch button.)
+function leaf_single_into(stateObj, field, text){ return { type:'single-leaf', stateObj, field, text }; }
+// ---- region ("#") that writes into an arbitrary state object's array
+// field instead of the generic parts[]/values[] system — needed once
+// several region-tagged fields share one numpad screen with other
+// bespoke-state fields (same reasoning as leaf_single_into above) ----
+function region_into(stateObj, field, list, tmpl, label){ return { type:'region-into', stateObj, field, list, tmpl, label }; }
+
+/* ------------------------------------------------------------
+   BRYSTSMERTER — corrected against actual sheet data (previous build used
+   invented options; this replaces it). Real basement per sheet:
+   Trykkende / Konstant / Intermitterende / Stikken (karakter, plain leaves),
+   Forværrende* / Lindrende* (stairs — sheet gives NO option list under
+   either; left as honest stubs rather than invented), Varighed* (shared
+   floor-independent stair: Sekunder/Timer/Dage/Uger/Måneder/År — sheet's
+   own default label says "Varighed minutter" though "minutter" isn't
+   itself in the cycle list — flagging that mismatch, not silently fixing
+   it), Debut* (shared floor-independent stair, 5 options), VAS** (numeric
+   pain scale).
+   ------------------------------------------------------------ */
+var brystsmerterState = { karakter:[], varighed:null, debut:null, vas:null, forvaerrende:null, lindrende:null };
+
+// shared floor-independent stairs (per sheet: "stairs are independent of
+// floor, seen anywhere, same grid location, cycle via repeated press")
+const DEBUT_OPTIONS = ['Akut over minutter','Perakut over sek.','Gradvist over timer','Gradvist over dage','Gradvist over uger'];
+const VARIGHED_OPTIONS = ['Sekunder','Timer','Dage','Uger','Måneder','År'];
+// FORVAERRENDE/LINDRENDE OPTIONS — added 2026-09-11 per Rasmus (sheet had no
+// concrete list; these are his own option sets, index 0 = default/least
+// notable state, matching the stair convention used everywhere else).
+const FORVAERRENDE_OPTIONS = ['Ingen spec. provokerende faktorer','Forværres ved aktivitet','Forværres ved psykisk belastning','Forværres ved aktivitet og psykisk stress','Forværres ved vejrtrækning','Forværres ved fødeindtag'];
+const LINDRENDE_OPTIONS = ['Ingen særlige lindrende faktorer','Lindres ved nitroglycerin','Lindres ved hvile','Lindres i hvile eller ved nitroglycerin','Lindres ved po indtag','Lindres ved bevægelse'];
+
+function brystsmerterGrid(){
+  return {
+    7: leaf_multi('Trykkende'),
+    8: leaf_multi('Konstant'),
+    9: leaf_multi('Intermitterende'),
+    4: leaf_multi('Stikken'),
+    5: stairBranch('forvaerrende', brystsmerterState, FORVAERRENDE_OPTIONS, 'Forværrende'),
+    6: stairBranch('lindrende', brystsmerterState, LINDRENDE_OPTIONS, 'Lindrende'),
+    1: stairBranch('varighed', brystsmerterState, VARIGHED_OPTIONS, 'Varighed'),
+    2: stairBranch('debut', brystsmerterState, DEBUT_OPTIONS, 'Debut'),
+    3: numBranch('vas', brystsmerterState, '', v=>v, 'VAS (0-10)'),
+  };
+}
+// karakter is multi-select (can chain several descriptors, e.g. both
+// Trykkende and Intermitterende) — stored as a set, not a single slot
+function leaf_multi(text){ return { type:'multi-leaf', field:'karakter', text }; }
+
+function brystsmerterSentence(){
+  const parts = [];
+  if (brystsmerterState.karakter && brystsmerterState.karakter.length){
+    parts.push('Karakter: ' + brystsmerterState.karakter.join(', ') + '.');
+  }
+  if (brystsmerterState.debut){ parts.push('Debut: ' + brystsmerterState.debut + '.'); }
+  if (brystsmerterState.varighed){ parts.push('Varighed: ' + brystsmerterState.varighed + '.'); }
+  if (brystsmerterState.vas){ parts.push('VAS ' + brystsmerterState.vas + '/10.'); }
+  if (brystsmerterState.forvaerrende){ parts.push(brystsmerterState.forvaerrende + '.'); }
+  if (brystsmerterState.lindrende){ parts.push(brystsmerterState.lindrende + '.'); }
+  if (!parts.length) return null;
+  return 'Brystsmerter: ' + parts.join(' ');
+}
+
+/* ------------------------------------------------------------
+   ÅNDENØD / DYSPNØ — basement per sheet: NYHA* (shared floor-independent
+   stair) plus descriptors Konstant / Intermitt. / aktivitetsudløst /
+   Ortopnø / Lindring hvile / Lindring nitro / Forværring akt.
+   Descriptors are multi-select (chainable), consistent with your
+   "press several things for speed" instruction.
+   ------------------------------------------------------------ */
+var dyspnoeState = { nyha:null, descriptors:[] };
+const NYHA_OPTIONS = ['NYHA 1','NYHA 2','NYHA 3','NYHA 4'];
+
+// Reusable "Varighed" combo: pick a unit (shared stair), then enter a
+// magnitude, combining into e.g. "5 timer". Used by symptoms that need
+// both a unit and a quantity for duration (Palpitationer, Synkope).
+function openVarighedCombo(field, stateObj){
+  activePicker = { field:'_unit_', stateObj:{}, options: VARIGHED_OPTIONS, comboTarget:{field, stateObj} };
+  pushCrumb('Varighed (enhed) …');
+  render();
+}
+
+function dyspnoeGrid(){
+  return {
+    7: stairBranch('nyha', dyspnoeState, NYHA_OPTIONS, 'NYHA'),
+    8: leaf_multi_into('descriptors','Konstant'),
+    9: leaf_multi_into('descriptors','Intermitt.'),
+    4: leaf_multi_into('descriptors','aktivitetsudløst'),
+    5: leaf_multi_into('descriptors','Ortopnø'),
+    6: leaf_multi_into('descriptors','Lindring hvile'),
+    1: leaf_multi_into('descriptors','Lindring nitro'),
+    2: leaf_multi_into('descriptors','Forværring akt.'),
+    3: leaf_multi_into('descriptors','Tilstede i hvile'),
+  };
+}
+function leaf_multi_into(field, text){ return { type:'multi-leaf', field, text }; }
+
+function dyspnoeSentence(){
+  const parts = [];
+  if (dyspnoeState.nyha) parts.push(dyspnoeState.nyha + '.');
+  if (dyspnoeState.descriptors.length) parts.push(dyspnoeState.descriptors.join(', ') + '.');
+  if (!parts.length) return null;
+  return 'Åndenød/Dyspnø: ' + parts.join(' ');
+}
+
+/* ------------------------------------------------------------
+   PALPITATIONER — per sheet: Akut opstået / Gradvist indsættende /
+   Ledsagende åndenød / Intermitterende / Konstant tilstede (multi-select
+   descriptors) + Varighed (unit+magnitude combo).
+   ------------------------------------------------------------ */
+var palpitationerState = { descriptors:[], varighed:null };
+function palpitationerGrid(){
+  return {
+    7: leaf_multi_into('descriptors','Akut opstået'),
+    8: leaf_multi_into('descriptors','Gradvist indsættende'),
+    9: leaf_multi_into('descriptors','Ledsagende åndenød'),
+    4: leaf_multi_into('descriptors','Intermitterende'),
+    5: leaf_multi_into('descriptors','Konstant tilstede'),
+    6: branch(null, { label:'Varighed', onEnter: () => openVarighedCombo('varighed', palpitationerState) }),
+  };
+}
+function palpitationerSentence(){
+  const parts = [];
+  if (palpitationerState.descriptors.length) parts.push(palpitationerState.descriptors.join(', ') + '.');
+  if (palpitationerState.varighed) parts.push('Varighed: ' + palpitationerState.varighed + '.');
+  if (!parts.length) return null;
+  return 'Palpitationer: ' + parts.join(' ');
+}
+
+/* ------------------------------------------------------------
+   SYNKOPE — per sheet: Akut opstået / Tonus tab / Bevidsthedstab /
+   Hurtig opvågning / Langsom opvågning / Ledsagende kvalme (multi-select
+   descriptors), varsel* (stub - sheet gives no option list), Varighed
+   (unit+magnitude combo), Omstændigheder* (stair, default "stående",
+   full option list given in sheet).
+   ------------------------------------------------------------ */
+var synkopeState = { descriptors:[], varsel:null, varighed:null, omstaendigheder:null };
+var OMSTAENDIGHEDER_OPTIONS = ['Stående','Under aktivitet','Siddende','Efter opkastning','Efter smerter'];
+var SYNKOPE_VARSEL_OPTIONS = ['Uvarslet','Forvarsel: sortnen for øjnene','Forvarsel: svimmelhed','Forvarsel: kvalme'];
+
+/* ------------------------------------------------------------
+   ØDEM GRADING — shared between "Hævede ben" (symptom entry,
+   klinik_symptom key 4) and Objektivt III/ekstremiteter (obj_
+   ekstremiteter key 7). Sheet update (2026-09-05) added two
+   unilateral options ("Ødem højre UE"/"Ødem venstre UE") to the
+   pre-existing bilateral grading stair — kept as ONE array here so
+   the two entry points can never drift apart (cf. the SCMR-table
+   truncation bug in HjerteMRskabelon).
+   ------------------------------------------------------------ */
+var OEDEM_GRAD_OPTIONS = [
+  'Ingen hævede UE',
+  'Let hævede UE bilateralt',
+  'Moderat hævede UE over ankelniveau bilateralt',
+  'Svært hævede UE over knæniveau bilateralt',
+  'Hævet højre UE',
+  'Hævet venstre UE'
+];
+
+// Shared 10-lead set used by every "#" region tag in the EKG section
+// (ST-elevation, ST-depression, Q-takker, T-takker inv). One array so
+// the lead list can't drift between the four uses.
+const EKG_LEADS = ['V1','V2','V3','V4','V5','V6','I','II','III','aVF'];
+const AKSE_OPTIONS = ['Normal akse','Venstre akse','Højre akse'];
+const QRS_KOMP_OPTIONS = ['QRS smalle','Breddeforøget QRS komplekser'];
+const AV_BLOK_OPTIONS = ['1. grads AV blok','2. grads AV blok type 1','2. grads AV blok type 2','Avanceret AV 2. grads AV blok','3. grads AV blok, smal escaperytme','AV blok grad 3, bred escaperytme'];
+
+/* ============================================================
+   EKG — rebuilt 2026-09-06 as ONE dense groundfloor screen.
+   Previous build split this into 3 separate spine stops to get 3
+   output lines, which left two of those screens showing only 2-3
+   buttons in an otherwise-empty 3x3 grid — sparse and confusing.
+   The sheet actually draws this as one "EKG/Groundfloor" table with
+   8 of 9 keys populated:
+     7 Hjerterytme   8 Frekvens**   9 Ledningsinterval
+     4 Akse          5 QRS komp.    6 ST stykke
+     1 T-taks inv#   2 Q-takker#
+   All 8 keys write into ONE shared state object (ekgState) — every
+   field has to be bespoke-state rather than the generic
+   multi:true/parts[] system, because once everything shares one
+   screen, the same key number means different things at different
+   nesting depths (e.g. top-level key 4 = Akse, but key 4 inside the
+   Hjerterytme sub-grid = Escaperytme). The generic parts[stopId][key]
+   bucket can't tell those apart; a named field can. The one spine
+   stop still produces 3 separate output lines by pushing 3 lines
+   directly in renderPreview() (see stop.id==='ekg' there) — same
+   trick klinik_symptom uses to turn one screen into prose, just
+   emitting multiple lines instead of joining into one paragraph.
+   ============================================================ */
+var ekgState = {
+  // Line 1 — Hjerterytme/Frekvens/Ledningsinterval
+  rytmeType:null, frekvens:null, pq:null, qrs:null, qtc:null, ledningsAbn:[], avblok:null,
+  // Line 2 — Akse/QRS komp.
+  akse:null, qrsKomp:null,
+  // Line 3 — ST stykke/T-takker/Q-takker
+  stDepression:[], stElevation:[], haengekoje:false, tTakker:[], qTakker:[],
+};
+
+function hjerterytmeGrid(){
+  return {
+    // "* and **" on AFli/AFla in the sheet flags extra detail (type/rate
+    // qualifiers) that has no concrete option list given anywhere yet —
+    // stored as a plain rhythm-type pick for now, flagged rather than
+    // invented.
+    7: leaf_single_into(ekgState, 'rytmeType', 'Sinusrytme'),
+    8: leaf_single_into(ekgState, 'rytmeType', 'AFli'),
+    9: leaf_single_into(ekgState, 'rytmeType', 'AFla'),
+    4: leaf_single_into(ekgState, 'rytmeType', 'Escaperytme'),
+    5: leaf_single_into(ekgState, 'rytmeType', 'Pacerytme'),
+    6: leaf_single_into(ekgState, 'rytmeType', 'SVT'),
+    1: leaf_single_into(ekgState, 'rytmeType', 'VT'),
+    2: leaf_single_into(ekgState, 'rytmeType', 'VF'),
+  };
+}
+function ledningsintervalGrid(){
+  return {
+    7: numBranch('pq', ekgState, 'ms', v => `${v} ms`, 'PQ (ms)'),
+    8: numBranch('qrs', ekgState, 'ms', v => `${v} ms`, 'QRS (ms)'),
+    9: numBranch('qtc', ekgState, 'ms', v => `${v} ms`, 'QTc (ms)'),
+    4: leaf_multi_into('ledningsAbn', 'Bifasc. blok'),
+    5: leaf_multi_into('ledningsAbn', 'LBBB'),
+    6: leaf_multi_into('ledningsAbn', 'RBBB'),
+    // sheet lists "Akse*" here too — genuinely the SAME floor-independent
+    // stair as the top-level Akse key (4), not a duplicate: both point at
+    // ekgState.akse, so setting it from either screen keeps one value.
+    1: stairBranch('akse', ekgState, AKSE_OPTIONS, 'Akse'),
+    2: stairBranch('avblok', ekgState, AV_BLOK_OPTIONS, 'AV-blok'),
+  };
+}
+function stStykkeGrid(){
+  return {
+    7: region_into(ekgState, 'stDepression', EKG_LEADS, r => `ST-depression i ${r}`, 'ST-depr.#'),
+    8: region_into(ekgState, 'stElevation', EKG_LEADS, r => `ST-elevation i ${r}`, 'ST-elev.#'),
+    9: leaf_single_into(ekgState, 'haengekoje', 'Hængekøjeform'),
+  };
+}
+function ekgGroundfloorGrid(){
+  return {
+    7: branch(hjerterytmeGrid(), { label:'Hjerterytme', onEnterExtra: () => { activeMultiState = ekgState; } }),
+    8: numBranch('frekvens', ekgState, '/min', v => `${v}/min`, 'Frekvens'),
+    9: branch(ledningsintervalGrid(), { label:'Ledningsinterval', onEnterExtra: () => { activeMultiState = ekgState; } }),
+    4: stairBranch('akse', ekgState, AKSE_OPTIONS, 'Akse'),
+    5: stairBranch('qrsKomp', ekgState, QRS_KOMP_OPTIONS, 'QRS komp.'),
+    6: branch(stStykkeGrid(), { label:'ST stykke' }),
+    1: region_into(ekgState, 'tTakker', EKG_LEADS, r => `T-takker inverteret i ${r}`, 'T-tak.inv#'),
+    2: region_into(ekgState, 'qTakker', EKG_LEADS, r => `Q-takker i ${r}`, 'Q-takker#'),
+  };
+}
+
+const EKG_LINE1_DEFAULT = 'Sinusrytme. Ledningsintervaller normale.';
+const EKG_LINE2_DEFAULT = 'Normal hjerteakse. Smalle QRS komplekser, ingen hypertrofi.';
+const EKG_LINE3_DEFAULT = 'Isoelektrisk ST-stykke. T-takker positive i relevante afledninger. Ingen Q-takker.';
+
+function ekgLine1Sentence(){
+  const touched = ekgState.rytmeType || ekgState.frekvens || ekgState.pq
+    || ekgState.qrs || ekgState.qtc || ekgState.ledningsAbn.length || ekgState.avblok;
+  if (!touched) return null;
+  const parts = [];
+  let rytmeLine = ekgState.rytmeType || 'Sinusrytme';
+  if (ekgState.frekvens) rytmeLine += ', frekvens ' + ekgState.frekvens;
+  parts.push(rytmeLine + '.');
+  const li = [];
+  if (ekgState.pq) li.push('PQ ' + ekgState.pq);
+  if (ekgState.qrs) li.push('QRS ' + ekgState.qrs);
+  if (ekgState.qtc) li.push('QTc ' + ekgState.qtc);
+  if (ekgState.ledningsAbn.length) li.push(ekgState.ledningsAbn.join(', '));
+  if (ekgState.avblok) li.push(ekgState.avblok);
+  parts.push(li.length ? ('Ledningsintervaller: ' + li.join(', ') + '.') : 'Ledningsintervaller normale.');
+  return parts.join(' ');
+}
+function ekgLine2Sentence(){
+  if (!ekgState.akse && !ekgState.qrsKomp) return null;
+  const akse = ekgState.akse || 'Normal akse';
+  const qrs = ekgState.qrsKomp || 'Smalle QRS komplekser';
+  return `${akse}. ${qrs}, ingen hypertrofi.`;
+}
+function ekgLine3Sentence(){
+  const touched = ekgState.stDepression.length || ekgState.stElevation.length
+    || ekgState.haengekoje || ekgState.tTakker.length || ekgState.qTakker.length;
+  if (!touched) return null;
+  const parts = [];
+  const st = [...ekgState.stDepression, ...ekgState.stElevation];
+  if (ekgState.haengekoje) st.push('Hængekøjeform-konfigureret ST-elevation');
+  parts.push(st.length ? (st.join(', ') + '.') : 'Isoelektrisk ST-stykke.');
+  parts.push(ekgState.tTakker.length ? (ekgState.tTakker.join(', ') + '.') : 'T-takker positive i relevante afledninger.');
+  parts.push(ekgState.qTakker.length ? (ekgState.qTakker.join(', ') + '.') : 'Ingen Q-takker.');
+  return parts.join(' ');
+}
+
+/* ============================================================
+   EKKOKARDIOGRAFI — new section, missing entirely from v14 (spine
+   jumped EKG straight to Konklusion). Rebuilt 2026-09-07 as ONE
+   dense groundfloor screen, same trick as EKG: bespoke state object
+   (not the generic parts[]/values[] system), 9 of 9 keys populated,
+   sheet's "Ekko" groundfloor table under "Objektiv II":
+     7 Aorta*        8 Aortaklap      9 Mitralklap
+     4 Venstre atrium* 5 Højre atrium* 6 Myokardium*
+     1 Venstre ventrikel 2 Højre ventrikel 3 Vena cava*
+   Produces 7 output lines per your explicit line mapping — row 1 is
+   3 separate lines (one per column), row 2 and row 3 each collapse
+   column 1+2 into one line and column 3 into its own — via the
+   stop.id==='ekko' special-case in renderPreview() below.
+   Each field with a confirmed severity list in the sheet ("Let/
+   Moderat/Svært ...") is wired as a floor-independent stair, same
+   openStairPicker() pattern as EKG's Akse/AV-blok — first option is
+   always the sheet's explicit "=default" text.
+   UPDATE 2026-09-07: Mitralklap, Diastolisk funk. (LV), and Aortaklap
+   Protese all now have confirmed option lists (per Rasmus) and are
+   wired as real stairs/branches — no longer stubs.
+   UPDATE 2026-09-08 (later): flail isn't a separate field after all —
+   it's the top of the severity stair for each leaflet's own prolapse
+   cycle (flail = most severe form of prolapse). Folded "Flail
+   anterior flig" onto the end of PROLAPS_ANT_OPTIONS and "Flail bagre
+   flig" onto the end of PROLAPS_POST_OPTIONS instead of its own cell.
+   UPDATE 2026-09-08 (later still): re-checked the sheet directly —
+   Aorta, Venstre atrium, and myokardium are all genuinely "* and **"
+   (grade + numpad number, e.g. "60 mm") at the top level, and
+   Pulm.tryk + Vena cava are likewise double-marked specifically
+   inside Højre ventrikel's own basement listing. All five had only
+   been wired as bare stairs; each is now its own tiny grade+number
+   sub-grid (see aortaSubGrid()/vaSubGrid()/myokardiumSubGrid()/
+   pulmtrykSubGrid()/venaCavaLocalSubGrid() below). Højre atrium and
+   the shared top-level Vena cava button are genuinely single-marked
+   ("*" only) in the sheet and were left as plain stairs.
+   One loose end remains, flagged at its definition below:
+   the Aortaklap Protese list still trails off with "..." in the sheet.
+   UPDATE 2026-09-10: Morfologi and Åbning (Aortaklap row1) now have
+   concrete option lists (user-supplied, not from the sheet — see
+   AORTAKLAP_MORFOLOGI_OPTIONS / AORTAKLAP_ABNING_OPTIONS below).
+   ============================================================ */
+var ekkoState = {
+  aorta:null, aortaMM:null,
+  va:null, vaMM:null, ha:null, myokardium:null, myokardiumMM:null,
+  lvStr:null, lvStrMM:null, lvFunk:null, lvDiast:null, lvEF:null, lvRegionalitet:[], lvPeakStrain:null,
+  rvStr:null, rvFunk:null, pulmtryk:null, pulmtrykMMHG:null, rvTapse:null,
+  venaCava:null, venaCavaMM:null,
+};
+
+// ---- LV wall segments — same 7-segment "Regionalitet #" tag the sheet
+// uses for chest-pain localisation (Klinik/Problem area); reused here for
+// regional wall motion, same reasoning as EKG's shared Akse field. FLAG:
+// this reuse is inferred, not stated explicitly next to the Ekko cell —
+// confirm the sheet means the same tag before trusting it as exhaustive.
+const LV_WALL_SEGMENTS = ['Apikalt','Anteriort','Inferiort','Septalt','Lateralt','Basalt','Globalt'];
+
+const AORTA_OPTIONS = ['Normal stor aorta','Let dilateret aorta','Moderat dilateret aorta','Svært dilateret aorta'];
+const AS_OPTIONS = ['Ingen aortastenose','Let aortastenose','Moderat aortastenose','Svær aortastenose'];
+const AI_OPTIONS = ['Ingen betydende AI','Let AI','Moderat AI','Svær AI'];
+const AORTAKLAP_MORFOLOGI_OPTIONS = ['Upåfaldende morfologi','Let aortaklapsclerose','Moderat forkalket aortaklap','Svært forkalket aortaklap'];
+const AORTAKLAP_ABNING_OPTIONS = ['Pæn åbning','Let nedsat åbning','Moderat nedsat åbning','Svært nedsat åbning'];
+// FLAG: sheet's protese list trails off with "..." — may be truncated; confirm no further options before trusting this as exhaustive.
+const AORTAKLAP_PROTESE_OPTIONS = ['Velfungerende fastsiddende aortaklap-protese','Velfungerende mekanisk aortaklapprotese','Velfungerende biologisk aortaklapprotese','Stenotisk aortaklapprotese','Degenereret biologisk aortaklapprotese'];
+const VA_OPTIONS = ['Normalt stort venstre atrium','Let dilateret venstre atrium','Moderat dilateret venstre atrium','Svært dilateret venstre atrium'];
+const HA_OPTIONS = ['Normalt stort højre atrium','Let dilateret højre atrium','Moderat dilateret højre atrium','Svært dilateret højre atrium'];
+const MYOKARDIUM_OPTIONS = ['Ingen hypertrofi eller udtynding','Let koncentrisk hypertrofi, septum','Moderat koncentrisk hypertrofi, septum','Svær hypertrofi, septum'];
+const LV_STR_OPTIONS = ['Normal stor LV','Let forstørret LV','Moderat forstørret LV','Svært forstørret LV'];
+const LV_FUNK_OPTIONS = ['Normal systolisk funktion LV','Let nedsat funktion LV','Moderat nedsat funktion LV','Svært nedsat funktion LV'];
+const LV_DIAST_OPTIONS = ['Ingen diastolisk dysfunktion','Diastolisk dysfunktion grad 1','Diastolisk dysfunktion grad 2','Diastolisk dysfunktion grad 3','Diastolisk dysfunktion grad 4'];
+const RV_STR_OPTIONS = ['Normal stor RV','Let forstørret RV','Moderat forstørret RV','Svært forstørret RV'];
+const RV_FUNK_OPTIONS = ['Normal systolisk funktion RV','Let nedsat funktion RV','Moderat nedsat funktion RV','Svært nedsat funktion RV'];
+const PULMTRYK_OPTIONS = ['Pulmonaltryk normalt','Let PH','Moderat PH','Svær PH'];
+const VENACAVA_OPTIONS = ['VC ikke dilateret, normal respiratorisk kollaps','VC dilateret men bevaret resp. kollaps','VC dilateret samt nedsat resp. kollaps','VC dilateret med ophørt resp. kollaps'];
+
+// ---- Mitralklap — composite field, own bespoke state (feeds into ONE
+// output line — ekkoLine3()). Per sheet's 3x3 basement: row1 = prolaps
+// ant./prolaps post. (stairs — each now includes its own flail as the
+// most severe stage, see below), row2 = chordaruptur/MI/calc.
+// (chordaruptur+calc are plain multi-toggle findings, MI is a stair),
+// row3 = RF**/meanPG** (numeric)/protese (stair).
+var mitralklapState = { prolapsAnt:null, prolapsPost:null, mi:null, descriptors:[], rf:null, meanpg:null, protese:null };
+const MI_OPTIONS = ['Ingen betydende MI','Let MI','Moderat MI','Svær MI'];
+// flail = most severe stage of prolapse for that leaflet, folded onto the end of each stair rather than its own cell.
+// FIXED 2026-09-10: index 0 was previously 'Prolaps anterior flig uden MI' — that
+// asserts a real finding as the untouched/default state, which is wrong (matches the
+// same bug pattern as AS/AI etc. always having 'Ingen ...' at index 0). Now default is
+// 'Ingen prolaps', with the old index-0 text demoted to the mild ('Let') stage.
+const PROLAPS_ANT_OPTIONS = ['Ingen prolaps af anterior flig','Let prolaps af anterior flig (uden MI)','Moderat prolaps ant. flig','Svært prolaps af ant. flig','Flail anterior flig'];
+// sheet text doubles "prolaps" ("Prolaps prolaps postierior...") — read as a typo, not a second field.
+const PROLAPS_POST_OPTIONS = ['Ingen prolaps af posterior flig','Let prolaps af posterior flig (uden MI)','Moderat prolaps posterior flig','Svært prolaps posterior flig','Flail bagre flig'];
+// FLAG: sheet mixes prosthesis and repair ("mitralplastik") terms under one protese cycle — semantics as given, not reinterpreted.
+const MITRAL_PROTESE_OPTIONS = ['Fastsiddende mitralprotese','Velfung. mitralplastik','Dysfung. mitralplastik'];
+
+function mitralklapGrid(){
+  return {
+    7: stairBranch('prolapsAnt', mitralklapState, PROLAPS_ANT_OPTIONS, 'Prolaps ant. flig'),
+    8: stairBranch('prolapsPost', mitralklapState, PROLAPS_POST_OPTIONS, 'Prolaps post. flig'),
+    4: leaf_multi_into('descriptors','Chordaruptur'),
+    5: stairBranch('mi', mitralklapState, MI_OPTIONS, 'MI (mitralinsufficiens)'),
+    6: leaf_multi_into('descriptors','Kalk (calc.)'),
+    1: numBranch('rf', mitralklapState, '%', v=>`${v}%`, 'RF (%)'),
+    2: numBranch('meanpg', mitralklapState, 'mmHg', v=>`${v} mmHg`, 'meanPG (mmHg)'),
+    3: stairBranch('protese', mitralklapState, MITRAL_PROTESE_OPTIONS, 'Protese'),
+  };
+}
+function mitralklapSentence(){
+  const parts = [
+    mitralklapState.mi ?? MI_OPTIONS[0],
+    mitralklapState.prolapsAnt ?? PROLAPS_ANT_OPTIONS[0],
+    mitralklapState.prolapsPost ?? PROLAPS_POST_OPTIONS[0],
+  ];
+  if (mitralklapState.descriptors.length) parts.push(mitralklapState.descriptors.join(', '));
+  if (mitralklapState.rf) parts.push('RF ' + mitralklapState.rf);
+  if (mitralklapState.meanpg) parts.push('meanPG ' + mitralklapState.meanpg);
+  if (mitralklapState.protese) parts.push(mitralklapState.protese);
+  return parts.join('. ') + '.';
+}
+
+// ---- Aortaklap — own bespoke state (own composite line, ekkoLine2()).
+// Real sheet basement is a full 3x3, not just AS/AI/Protese:
+//   row1: Bicuspid / Morfologi* / Åbning   (valve morphology)
+//   row2: LVOT diam** / V1 VTI** / V2 VTI** (continuity-equation inputs)
+//   row3: AS* / AI* / Protese*             (severity + prosthesis)
+var aortaklapState = { bicuspid:null, morfologi:null, abning:null, lvotDiam:null, v1vti:null, v2vti:null, as:null, ai:null, protese:null };
+function aortaklapGrid(){
+  return {
+    7: leaf_single_into(aortaklapState, 'bicuspid', 'Bicuspid aortaklap'),
+    8: stairBranch('morfologi', aortaklapState, AORTAKLAP_MORFOLOGI_OPTIONS, 'Morfologi'),
+    9: stairBranch('abning', aortaklapState, AORTAKLAP_ABNING_OPTIONS, 'Åbning'),
+    4: numBranch('lvotDiam', aortaklapState, 'mm', v=>`${v} mm`, 'LVOT diam (mm)'),
+    5: numBranch('v1vti', aortaklapState, 'cm', v=>`${v} cm`, 'V1 VTI (cm)'),
+    6: numBranch('v2vti', aortaklapState, 'cm', v=>`${v} cm`, 'V2 VTI (cm)'),
+    1: stairBranch('as', aortaklapState, AS_OPTIONS, 'AS (aortastenose)'),
+    2: stairBranch('ai', aortaklapState, AI_OPTIONS, 'AI (aortainsufficiens)'),
+    3: stairBranch('protese', aortaklapState, AORTAKLAP_PROTESE_OPTIONS, 'Protese'),
+  };
+}
+function aortaklapSentence(){
+  const parts = [aortaklapState.as ?? AS_OPTIONS[0], aortaklapState.ai ?? AI_OPTIONS[0]];
+  parts.push(aortaklapState.morfologi ?? AORTAKLAP_MORFOLOGI_OPTIONS[0]);
+  parts.push(aortaklapState.abning ?? AORTAKLAP_ABNING_OPTIONS[0]);
+  if (aortaklapState.bicuspid) parts.push(aortaklapState.bicuspid);
+  if (aortaklapState.lvotDiam) parts.push('LVOT diam ' + aortaklapState.lvotDiam);
+  if (aortaklapState.v1vti) parts.push('V1 VTI ' + aortaklapState.v1vti);
+  if (aortaklapState.v2vti) parts.push('V2 VTI ' + aortaklapState.v2vti);
+  if (aortaklapState.protese) parts.push(aortaklapState.protese);
+  return parts.join('. ') + '.';
+}
+// ---- Grade+number sub-grids — for every field marked "* and **" in the
+// sheet (grading stair AND a numpad-entered measurement, e.g. "60 mm",
+// confirmed by Rasmus 2026-09-08). Each is a tiny 2-cell branch: key 7 =
+// the stair, key 8 = the number. Confirmed double-marked in the sheet:
+// Aorta, Venstre atrium, myokardium (top-level), and — only inside
+// Højre ventrikel's own basement listing — Pulm.tryk and Vena cava.
+// Højre atrium and the top-level Vena cava button are genuinely single-
+// marked ("*" only, no "**") in the sheet and are left as plain stairs.
+function aortaSubGrid(){
+  return {
+    7: stairBranch('aorta', ekkoState, AORTA_OPTIONS, 'Aorta (grad)'),
+    8: numBranch('aortaMM', ekkoState, 'mm', v=>`${v} mm`, 'Aorta (mm)'),
+  };
+}
+function vaSubGrid(){
+  return {
+    7: stairBranch('va', ekkoState, VA_OPTIONS, 'Venstre atrium (grad)'),
+    8: numBranch('vaMM', ekkoState, 'mm', v=>`${v} mm`, 'Venstre atrium (mm)'),
+  };
+}
+// Shared — same field/sub-grid used both from the top-level Ekko screen
+// and from inside Venstre ventrikel's branch (same cross-reference
+// pattern as EKG's Akse), so both doorways get the numeric field too.
+function myokardiumSubGrid(){
+  return {
+    7: stairBranch('myokardium', ekkoState, MYOKARDIUM_OPTIONS, 'Myokardium (grad)'),
+    8: numBranch('myokardiumMM', ekkoState, 'mm', v=>`${v} mm`, 'Septum (mm)'),
+  };
+}
+function pulmtrykSubGrid(){
+  return {
+    7: stairBranch('pulmtryk', ekkoState, PULMTRYK_OPTIONS, 'Pulm.tryk (grad)'),
+    8: numBranch('pulmtrykMMHG', ekkoState, 'mmHg', v=>`${v} mmHg`, 'PASP (mmHg)'),
+  };
+}
+// Only this Højre-ventrikel-local doorway to Vena cava gets the numeric
+// cell — the shared top-level Vena cava button (Line 7) stays stair-only
+// per its single "*" marker in the sheet.
+function venaCavaLocalSubGrid(){
+  return {
+    7: stairBranch('venaCava', ekkoState, VENACAVA_OPTIONS, 'Vena cava (grad)'),
+    8: numBranch('venaCavaMM', ekkoState, 'mm', v=>`${v} mm`, 'Vena cava (mm)'),
+  };
+}
+// ---- Venstre ventrikel — real sheet basement (8 of 9 cells; row3 only
+// has one item, "Peak syst strain", per what you sent):
+//   row1: Størrelse LV* and ** / Funktion LV* / EF**
+//   row2: Diastolsik funk.* / Myokardium* and ** / Regionalitet#
+//   row3: Peak syst strain
+// "Myokardium" here is the SAME field as the top-level Myokardium key
+// (ekkoState.myokardium/myokardiumMM) — same cross-reference pattern as
+// EKG's Akse, just a second doorway to one shared value+number pair.
+function venstreVentrikelGrid(){
+  return {
+    7: stairBranch('lvStr', ekkoState, LV_STR_OPTIONS, 'Størrelse LV'),
+    8: stairBranch('lvFunk', ekkoState, LV_FUNK_OPTIONS, 'Funktion LV'),
+    9: numBranch('lvEF', ekkoState, '%', v=>`${v}%`, 'EF (%)'),
+    4: stairBranch('lvDiast', ekkoState, LV_DIAST_OPTIONS, 'Diastolisk funk.'),
+    5: branch(myokardiumSubGrid(), { label:'Myokardium' }),
+    6: region_into(ekkoState, 'lvRegionalitet', LV_WALL_SEGMENTS, r => `regional hypokinesi ${r.toLowerCase()}`, 'Region#'),
+    1: numBranch('lvPeakStrain', ekkoState, '%', v=>`${v}%`, 'Peak syst strain (%)'),
+    2: numBranch('lvStrMM', ekkoState, 'mm', v=>`${v} mm`, 'Størrelse LV (mm)'),
+  };
+}
+// ---- Højre ventrikel — real sheet basement (only 5 of 9 cells given;
+// row2 col1 is blank in what you sent):
+//   row1: Størrelse RV* / Funktion RV* / TAPSE**
+//   row2: (blank) / Pulm.tryk* and ** / Vena cava.* and **
+// Both Pulm.tryk and Vena cava are double-marked HERE specifically —
+// see the grade+number sub-grids above. Vena cava is still the shared
+// top-level field for grading (Line 7), just with an extra numeric
+// doorway only from this branch.
+function hoejreVentrikelGrid(){
+  return {
+    7: stairBranch('rvStr', ekkoState, RV_STR_OPTIONS, 'Størrelse RV'),
+    8: stairBranch('rvFunk', ekkoState, RV_FUNK_OPTIONS, 'Funktion RV'),
+    9: numBranch('rvTapse', ekkoState, 'mm', v=>`${v} mm`, 'TAPSE (mm)'),
+    5: branch(pulmtrykSubGrid(), { label:'Pulm.tryk' }),
+    6: branch(venaCavaLocalSubGrid(), { label:'Vena cava' }),
+  };
+}
+function ekkoGroundfloorGrid(){
+  return {
+    7: branch(aortaSubGrid(), { label:'Aorta' }),
+    8: branch(aortaklapGrid(), { label:'Aortaklap' }),
+    9: branch(mitralklapGrid(), { label:'Mitralklap', onEnterExtra: () => { activeMultiState = mitralklapState; } }),
+    4: branch(vaSubGrid(), { label:'Venstre atrium' }),
+    5: stairBranch('ha', ekkoState, HA_OPTIONS, 'Højre atrium'),
+    6: branch(myokardiumSubGrid(), { label:'Myokardium' }),
+    1: branch(venstreVentrikelGrid(), { label:'Venstre ventrikel' }),
+    2: branch(hoejreVentrikelGrid(), { label:'Højre ventrikel' }),
+    3: stairBranch('venaCava', ekkoState, VENACAVA_OPTIONS, 'Vena cava'),
+  };
+}
+
+function ekkoLine1(){
+  const parts = [ekkoState.aorta ?? AORTA_OPTIONS[0]];
+  if (ekkoState.aortaMM) parts.push('Aorta ' + ekkoState.aortaMM);
+  return parts.join('. ') + '.';
+}
+function ekkoLine2(){
+  return aortaklapSentence();
+}
+function ekkoLine3(){ return mitralklapSentence(); }
+function ekkoLine4(){
+  const parts = [ekkoState.va ?? VA_OPTIONS[0]];
+  if (ekkoState.vaMM) parts.push('Venstre atrium ' + ekkoState.vaMM);
+  parts.push(ekkoState.ha ?? HA_OPTIONS[0]);
+  return parts.join('. ') + '.';
+}
+function ekkoLine5(){
+  const parts = [ekkoState.myokardium ?? MYOKARDIUM_OPTIONS[0]];
+  if (ekkoState.myokardiumMM) parts.push('Septum ' + ekkoState.myokardiumMM);
+  return parts.join('. ') + '.';
+}
+function ekkoLine6(){
+  const lv = [ekkoState.lvStr ?? LV_STR_OPTIONS[0], ekkoState.lvFunk ?? LV_FUNK_OPTIONS[0], ekkoState.lvDiast ?? LV_DIAST_OPTIONS[0]];
+  if (ekkoState.lvStrMM) lv.push('Størrelse LV ' + ekkoState.lvStrMM);
+  if (ekkoState.lvEF) lv.push('EF ' + ekkoState.lvEF);
+  if (ekkoState.lvRegionalitet.length) lv.push(ekkoState.lvRegionalitet.join(', '));
+  if (ekkoState.lvPeakStrain) lv.push('Peak syst strain ' + ekkoState.lvPeakStrain);
+  const rv = [ekkoState.rvStr ?? RV_STR_OPTIONS[0], ekkoState.rvFunk ?? RV_FUNK_OPTIONS[0]];
+  if (ekkoState.rvTapse) rv.push('TAPSE ' + ekkoState.rvTapse);
+  rv.push(ekkoState.pulmtryk ?? PULMTRYK_OPTIONS[0]);
+  if (ekkoState.pulmtrykMMHG) rv.push('PASP ' + ekkoState.pulmtrykMMHG);
+  return lv.join('. ') + '. ' + rv.join('. ') + '.';
+}
+function ekkoLine7(){
+  const parts = [ekkoState.venaCava ?? VENACAVA_OPTIONS[0]];
+  if (ekkoState.venaCavaMM) parts.push('Vena cava ' + ekkoState.venaCavaMM);
+  return parts.join('. ') + '.';
+}
+
+/* ------------------------------------------------------------
+   HÆVEDE BEN — symptom entry point (klinik_symptom key 4).
+   Sheet gives no separate basement list of its own for this entry;
+   it sits directly beside the Ekstremiteter/hævede UE block, so it is
+   wired to the same OEDEM_GRAD_OPTIONS grading rather than left as
+   a stub. FLAG: confirm with Rasmus that reusing the objective
+   hævede-UE grading for the *symptom* line is the intended reading —
+   sheet does not state this explicitly.
+   Spread across 6 keys as direct single-select taps (was a single
+   branch->picker button, which rendered as one lonely populated
+   cell in an otherwise-empty grid — flattened for a normal-looking
+   grid and one less tap).
+   ------------------------------------------------------------ */
+var haevedeBenState = { grad:null };
+function haevedeBenGrid(){
+  return {
+    7: leaf_single_into(haevedeBenState, 'grad', OEDEM_GRAD_OPTIONS[0]),
+    8: leaf_single_into(haevedeBenState, 'grad', OEDEM_GRAD_OPTIONS[1]),
+    9: leaf_single_into(haevedeBenState, 'grad', OEDEM_GRAD_OPTIONS[2]),
+    4: leaf_single_into(haevedeBenState, 'grad', OEDEM_GRAD_OPTIONS[3]),
+    5: leaf_single_into(haevedeBenState, 'grad', OEDEM_GRAD_OPTIONS[4]),
+    6: leaf_single_into(haevedeBenState, 'grad', OEDEM_GRAD_OPTIONS[5]),
+  };
+}
+function haevedeBenSentence(){
+  if (!haevedeBenState.grad) return null;
+  return 'Hævede ben: ' + haevedeBenState.grad + '.';
+}
+
+/* ------------------------------------------------------------
+   INFEKTION/FEBER — symptom entry point (klinik_symptom key 1).
+   Basement now draws on TWO sheet locations instead of one:
+   - the timing triplet next to the Infektion/feber groundfloor
+     cell itself (Tilstede i hvile / Konstant / Intermitt.)
+   - "Feber fornemmelse" / "Temperatur målt **" / "Varighed
+     febrilia* and **" from the Scenarium-area basement earlier in
+     the sheet, which is about fever and belongs here, not there.
+   The remaining cascade in the ekstremiteter block (aktivitetsudløst,
+   Ortopnø, NYHA* etc.) is still dyspnoeGrid()'s and is NOT
+   duplicated here.
+   ------------------------------------------------------------ */
+var infektionState = { descriptors:[], temperatur:null, varighed:null };
+function infektionGrid(){
+  return {
+    7: leaf_multi_into('descriptors','Tilstede i hvile'),
+    8: leaf_multi_into('descriptors','Konstant'),
+    9: leaf_multi_into('descriptors','Intermitt.'),
+    4: leaf_multi_into('descriptors','Feber fornemmelse'),
+    5: numBranch('temperatur', infektionState, '°C', v => `${v}°C`, 'Temperatur (°C)'),
+    6: branch(null, { label:'Varighed feber', onEnter: () => openVarighedCombo('varighed', infektionState) }),
+  };
+}
+function infektionSentence(){
+  const parts = [];
+  if (infektionState.descriptors.length) parts.push(infektionState.descriptors.join(', ') + '.');
+  if (infektionState.temperatur) parts.push('Temperatur ' + infektionState.temperatur + '.');
+  if (infektionState.varighed) parts.push('Varighed: ' + infektionState.varighed + '.');
+  if (!parts.length) return null;
+  return 'Infektion/feber: ' + parts.join(' ');
+}
+function synkopeGrid(){
+  return {
+    7: leaf_multi_into('descriptors','Akut opstået'),
+    8: leaf_multi_into('descriptors','Tonus tab'),
+    9: leaf_multi_into('descriptors','Bevidsthedstab'),
+    4: stair(SYNKOPE_VARSEL_OPTIONS, 'Varsel', synkopeState, 'varsel'),
+    5: branch(null, { label:'Varighed', onEnter: () => openVarighedCombo('varighed', synkopeState) }),
+    6: leaf_multi_into('descriptors','Hurtig opvågning'),
+    1: leaf_multi_into('descriptors','Langsom opvågning'),
+    2: stairBranch('omstaendigheder', synkopeState, OMSTAENDIGHEDER_OPTIONS, 'Omstændigheder'),
+    3: leaf_multi_into('descriptors','Ledsagende kvalme'),
+  };
+}
+function synkopeSentence(){
+  const parts = [];
+  if (synkopeState.descriptors.length) parts.push(synkopeState.descriptors.join(', ') + '.');
+  if (synkopeState.varsel) parts.push('Varsel: ' + synkopeState.varsel + '.');
+  if (synkopeState.varighed) parts.push('Varighed: ' + synkopeState.varighed + '.');
+  if (synkopeState.omstaendigheder) parts.push('Omstændigheder: ' + synkopeState.omstaendigheder + '.');
+  if (!parts.length) return null;
+  return 'Synkope: ' + parts.join(' ');
+}
+
+// generic small picker used by brystsmerter's 3 slots (acts like a
+// subbasement stair: tap once to open, tap an option to set it)
+var activePicker = null;
+function openStairPicker(field, stateObj, options){
+  activePicker = { field, stateObj, options };
+  pushCrumb(field + ' …');
+  render();
+}
+function pickOption(i){
+  if(!activePicker) return;
+  if (activePicker.comboTarget){
+    const chosenUnit = activePicker.options[i];
+    const { field, stateObj } = activePicker.comboTarget;
+    activePicker = null;
+    crumbs.pop(); // remove 'Varighed (enhed) …', replaced by magnitude crumb below
+    activeNumberEntry = { custom:{stateObj, field}, unit:chosenUnit.toLowerCase(), tmpl: v => `${v} ${chosenUnit.toLowerCase()}`, buffer:'' };
+    pushCrumb('Varighed (antal, ' + chosenUnit.toLowerCase() + ') …');
+    render();
+    return;
+  }
+  activePicker.stateObj[activePicker.field] = activePicker.options[i];
+  activePicker = null;
+  popCrumbToBrystsmerter();
+  render();
+}
+
+/* ------------------------------------------------------------
+   KONKLUSION — added 2026-09-11 per Rasmus. 4 independent stair fields,
+   one per grid key (7/8/9/4); each cycles via the same full-screen
+   stairBranch picker used everywhere else. Index 0 of each options array
+   is the default/least-pathological state and is what prints if the
+   field is never touched (matching the EKG groundfloor's LINE_DEFAULT
+   pattern) — these are NOT omitted from output like brystsmerter's
+   optional fields, they always produce a line.
+   ------------------------------------------------------------ */
+var konklusionState = { afli:null, aks:null, inkomp:null, hjertesvigt:null };
+const KONK_AFLI_OPTIONS = ['Velreguleret','Påskyndet AFli','AFli sekundær','AFli overblokkeret','AFla påskyndet','AFla sekundær'];
+const KONK_AKS_OPTIONS = ['AKS smerter ophørt','AKS obs. smerter pågående','NSTEMI','UAP med ekg dynamik','UAP uden ekg forandringer'];
+const KONK_INKOMP_OPTIONS = ['Venstresidigt inkompenseret','Inkompenseret sek. til påskyndet AFli','Højresidigt inkomp.','Venstre- og højresidigt inkomp.'];
+const KONK_HJERTESVIGT_OPTIONS = ['Hjertesvigt velkompenseret','Hjertesvigt og inkompenseret','Hjertesvigt sek. til arytmi','Hjertesvigt sek. til klapsygdom'];
+
+function konklusionGrid(){
+  return {
+    7: stairBranch('afli', konklusionState, KONK_AFLI_OPTIONS, 'Atrieflimren'),
+    8: stairBranch('aks', konklusionState, KONK_AKS_OPTIONS, 'AKS obs.'),
+    9: stairBranch('inkomp', konklusionState, KONK_INKOMP_OPTIONS, 'Inkompenseret'),
+    4: stairBranch('hjertesvigt', konklusionState, KONK_HJERTESVIGT_OPTIONS, 'Hjertesvigt'),
+  };
+}
+function konklusionAfliLine(){ return (konklusionState.afli || KONK_AFLI_OPTIONS[0]) + '.'; }
+function konklusionAksLine(){ return (konklusionState.aks || KONK_AKS_OPTIONS[0]) + '.'; }
+function konklusionInkompLine(){ return (konklusionState.inkomp || KONK_INKOMP_OPTIONS[0]) + '.'; }
+function konklusionHjertesvigtLine(){ return (konklusionState.hjertesvigt || KONK_HJERTESVIGT_OPTIONS[0]) + '.'; }
+
+/* ------------------------------------------------------------
+   SPINE — one entry per journal line. Each has:
+     id, section (header shown once per section), lineLabel,
+     defaultText (groundfloor default = normal finding),
+     grid() -> groundfloor grid for this stop
+   ------------------------------------------------------------ */
+var spine = [
+
+  // ---------------- KLINIK ----------------
+  {
+    id:'klinik_scenario', section:'Scenarium', lineLabel:'Scenarium + Age/Sex (ét numpad-skærmbillede)',
+    // Same single numpad screen as before — only the OUTPUT is now split:
+    // admission-type -> its own Scenarium line, age/sex -> feeds into
+    // Klinik's own opening line together with the symptom (see below).
+    defaultText: null,
+    grid(){ return {
+      7: admissionLeaf('Ambulant nyhenvist'),
+      8: admissionLeaf('Indlægges akut'),
+      9: admissionLeaf('Konfereres via televisitation'),
+      4: admissionLeaf('Ses til kontrol'),
+      5: admissionLeaf('Indlægges med rødt kald'),
+      6: admissionLeaf('Visitationsnotat'),
+      1: ageSexLeaf('mand'),
+      2: ageSexLeaf('kvinde'),
+      3: admissionLeaf('Adm. notat'),
+    };}
+  },
+  {
+    id:'klinik_rf', section:'Klinik', lineLabel:'2. RF (risikofaktorer, kan vælges flere)', multi:true, blankLineBefore:true,
+    linePrefix:'Risikofaktorer: ',
+    defaultText: null,
+    grid(){ return {
+      7: leaf('diabetes'),
+      8: leaf('hypertension'),
+      9: leaf('hyperkolesterolæmi'),
+      4: leaf('rygning'),
+      5: leaf('tidligere rygning'),
+      6: leaf('positiv familiær disposition'),
+    };}
+  },
+  {
+    id:'klinik_kendt', section:null, lineLabel:'3. Kendt (kan vælges flere)', multi:true, blankLineBefore:true,
+    defaultText: 'Ingen kendt hjertesygdom',
+    grid(){ return {
+      7: leaf('tidligere AMI'),
+      8: leaf('tidligere PCI'),
+      9: leaf('tidligere CABG'),
+      4: leaf('pacemaker/device'),
+      5: leaf('tidligere RFA'),
+      6: leaf('PAD'),
+      1: leaf('hjertesvigt'),
+      2: leaf('KOL/astma'),
+      3: num('', v => `nyresygdom (eGFR ${v})`, 'Nyresygdom/eGFR'),
+    };}
+  },
+  {
+    id:'klinik_symptom', section:null, lineLabel:'4. Symptom', blankLineBefore:true,
+    // Sheet has two overlapping symptom groundfloor lists that don't fully
+    // agree: one names "Palpitationer", the other names "Hjertebanken" for
+    // what looks like the same concept. Treating them as one entry point
+    // for now (labelled Hjertebanken) — flag if that's wrong.
+    defaultText: null,
+    grid(){ return {
+      7: branch(brystsmerterGrid(), { label:'Brystsmerter', onEnterExtra: () => { activeMultiState = brystsmerterState; } }),
+      8: branch(dyspnoeGrid(), { label:'Åndenød/Dyspnø', onEnterExtra: () => { activeMultiState = dyspnoeState; } }),
+      9: branch(palpitationerGrid(), { label:'Palpitationer/Hjertebanken', onEnterExtra: () => { activeMultiState = palpitationerState; } }),
+      4: branch(haevedeBenGrid(), { label:'Hævede ben', onEnterExtra: () => { activeMultiState = null; } }),
+      5: branch(synkopeGrid(), { label:'Synkope', onEnterExtra: () => { activeMultiState = synkopeState; } }),
+      // 6: Stød (ICD) — removed 2026-09-06 per Rasmus, not in current scope.
+      1: branch(infektionGrid(), { label:'Infektion/feber', onEnterExtra: () => { activeMultiState = infektionState; } }),
+    };}
+  },
+
+  // ---------------- OBJEKTIVT ----------------
+  {
+    id:'obj_vitals', section:'Objektivt', lineLabel:'Objektivt I — Vitalværdier', multi:true,
+    defaultText: null,
+    grid(){ return {
+      7: num('cm', v => `Højde ${v} cm`, 'Højde'),
+      8: num('kg', v => `Vægt ${v} kg`, 'Vægt'),
+      9: num('mmHg', v => `BT ${v} mmHg syst.`, 'BT syst.'),
+      4: num('mmHg', v => `${v} mmHg diast.`, 'BT diast.'),
+      5: num('/min', v => `Hjertefrekvens ${v}/min`, 'Hjertefrekvens'),
+    };}
+  },
+  {
+    id:'obj_almen', section:null, lineLabel:'1. Almen', multi:true, sentences:true,
+    slotDefaults: { 7:'Vågen og klar', 8:'Orienteret i tid, sted og egne data', 9:'Fri respiration' },
+    defaultText: 'Vågen og klar. Orienteret i tid, sted og egne data. Fri respiration.',
+    grid(){ return {
+      7: stair(['Vågen og klar','Somnolent','Soporøs','Comatøs']),
+      8: stair(['Orienteret i tid, sted og egne data','Disorienteret/konfus/angst/urolig']),
+      9: stair(['Fri respiration','Respiratorisk påvirket/takypnø']),
+    };}
+  },
+  {
+    id:'obj_stetc', section:null, lineLabel:'5. Objektivt III — Stet C', multi:true, sentences:true,
+    slotDefaults: { 7:'Regelmæssig aktion' },
+    linePrefix:'Stet C: ',
+    defaultText: 'Regelmæssig aktion, ingen mislyde.',
+    grid(){ return {
+      7: leaf('Uregelmæssig aktion'),
+      8: stair(['Ingen mislyde','Svag systolisk mislyd','Moderat systolisk mislyd','Svær systolisk mislyd'], 'Mislyd syst'),
+      9: stair(['Ingen mislyde','Svag diastolisk mislyd','Moderat diastolisk mislyd','Svær diastolisk mislyd'], 'Mislyd diast'),
+    };}
+  },
+  {
+    id:'obj_stetp', section:null, lineLabel:'6. Objektivt III — Stet P', multi:true, sentences:true,
+    linePrefix:'Stet P: ',
+    defaultText: 'Ingen bilyde.',
+    grid(){ return {
+      7: leaf('Krepitationer bilateralt'),
+      8: leaf('Krepitationer højre side'),
+      9: leaf('Krepitationer venstre side'),
+      4: leaf('Ronchi bilateralt'),
+      5: leaf('Dæmpning højre side'),
+      6: leaf('Dæmpning venstre side'),
+    };}
+  },
+  {
+    id:'obj_thorax', section:null, lineLabel:'7. Objektivt III — Thorax', multi:true, sentences:true,
+    linePrefix:'Thorax: ',
+    defaultText: 'Upåfaldende thorax, ingen ømhed.',
+    grid(){ return {
+      7: leaf('Sternumcikatrice, upåfaldende'),
+      8: leaf('Ømhed thorakalt'),
+      9: leaf('Pacelomme, upåfaldende'),
+      4: leaf('Inflammeret sternumcikatrice'),
+      5: leaf('Pacelomme rød og hævet'),
+    };}
+  },
+  {
+    id:'obj_abdomen', section:null, lineLabel:'8. Objektivt III — Abdomen', multi:true, sentences:true,
+    linePrefix:'Abdomen: ',
+    defaultText: 'Blødt og indolent.',
+    grid(){ return {
+      7: leaf('Diffust ømt'),
+      8: leaf('Svær direkte og indirekte ømhed, peritoneal'),
+    };}
+  },
+  {
+    id:'obj_ekstremiteter', section:null, lineLabel:'9. Objektivt III — Ekstremiteter', multi:true, sentences:true,
+    linePrefix:'Ekstremiteter: ',
+    defaultText: 'Ingen hævede UE. Normale perifere pulse.',
+    grid(){ return {
+      7: stair(OEDEM_GRAD_OPTIONS, 'Hævede UE'),
+      8: leaf('Svag puls a. fem. dxt'),
+      9: leaf('Svag puls a. fem. sin.'),
+      4: leaf('DVT-tegn dxt'),
+      5: leaf('DVT-tegn sin.'),
+    };}
+  },
+
+  // ---------------- EKG ----------------
+  // One dense groundfloor screen (8 of 9 keys populated), matching the
+  // sheet's "EKG/Groundfloor" table exactly. Produces 3 output lines
+  // from that single screen via the stop.id==='ekg' special-case in
+  // renderPreview() below (see ekgGroundfloorGrid() and the
+  // ekgLineNSentence() functions above for the actual logic).
+  {
+    id:'ekg', section:'EKG', lineLabel:'EKG (Hjerterytme/Akse/ST — ét skærmbillede)',
+    grid: ekgGroundfloorGrid,
+  },
+
+  // ---------------- EKKOKARDIOGRAFI ----------------
+  // New section, restored 2026-09-07. One dense groundfloor screen
+  // like EKG's, producing 7 output lines via the stop.id==='ekko'
+  // special-case in renderPreview() (see ekkoGroundfloorGrid() and
+  // ekkoLineN() above).
+  {
+    id:'ekko', section:'Ekkokardiografi', lineLabel:'Ekko (Aorta/Aortaklap/Mitralklap/Atrier/Myokardium/Ventrikler/Vena cava)',
+    grid: ekkoGroundfloorGrid,
+  },
+
+
+  // ---------------- KONKLUSION ----------------
+  // Added 2026-09-11 per Rasmus: 4 independent stair fields, each defaults
+  // (index 0) to the least-pathological/normal state and always produces a
+  // line, same convention as the EKG groundfloor's LINE_DEFAULT constants.
+  {
+    id:'konklusion', section:null, lineLabel:'Konklusion',
+    defaultText: null,
+    grid: konklusionGrid,
+  },
+];
+
+/* ============================================================
+   STATE
+   ============================================================ */
+var spineIndex = 0;
+var crumbs = [];           // breadcrumb of branch labels within current stop
+var currentGrid = null;    // active grid object (root or nested branch)
+var values = {};           // resolved text per spine stop id (single-value stops)
+var parts = {};            // resolved parts per stop id, for multi:true stops -> {stopId: {cellKey: text}}
+var activeNumberEntry = null; // {stopId, key, unit, tmpl, buffer} OR {custom:{stateObj,field}, unit, tmpl, buffer}
+var activeRegionPicker = null; // {stopId, key, tmpl, list}
+var activeMultiState = null; // points at brystsmerterState or dyspnoeState while inside that branch
+
+const PART_KEY_ORDER = [7,8,9,4,5,6,1,2,3,0];
+function combinedText(stopId){
+  const p = parts[stopId];
+  if (!p) return null;
+  const ordered = PART_KEY_ORDER.map(k => p[k]).filter(Boolean);
+  return ordered.length ? ordered.join(', ') : null;
+}
+// Independent statements: every pressed cell contributes its own sentence;
+// slotDefaults supply the normal baseline for slots the user has not touched,
+// but only once at least one slot has been pressed (nothing pressed -> defaultText).
+function sentenceText(stop){
+  const p = parts[stop.id];
+  if (!p || !PART_KEY_ORDER.some(k => p[k])) return null;
+  const d = stop.slotDefaults || {};
+  const items = PART_KEY_ORDER.map(k => p[k] || d[k]).filter(Boolean);
+  return items.map(t => t.endsWith('.') ? t : t + '.').join(' ');
+}
+let promptingNumber = null;// {cellKey, def} while awaiting numeric input
+
+function currentStop(){ return spine[spineIndex]; }
+
+function pushCrumb(label){ crumbs.push(label); }
+function popCrumbToBrystsmerter(){ crumbs.pop(); }
+
+function resetGridToRoot(){
+  crumbs = [];
+  currentGrid = currentStop().grid();
+  activePicker = null;
+  activeNumberEntry = null;
+  activeRegionPicker = null;
+  activeMultiState = null;
+}
+
+function resetAll(){
+  spineIndex = 0; values = {}; parts = {}; activeNumberEntry = null; activeRegionPicker = null; activeMultiState = null;
+  Object.keys(stairIndex).forEach(k => delete stairIndex[k]);
+  scenarioState.admissionType=null; scenarioState.age=null; scenarioState.sex=null;
+  brystsmerterState.debut=null; brystsmerterState.karakter=[];
+  brystsmerterState.varighed=null; brystsmerterState.vas=null;
+  brystsmerterState.forvaerrende=null; brystsmerterState.lindrende=null;
+  dyspnoeState.nyha=null; dyspnoeState.descriptors=[];
+  palpitationerState.descriptors=[]; palpitationerState.varighed=null;
+  synkopeState.descriptors=[]; synkopeState.varsel=null; synkopeState.varighed=null; synkopeState.omstaendigheder=null;
+  haevedeBenState.grad=null;
+  infektionState.descriptors=[]; infektionState.temperatur=null; infektionState.varighed=null;
+  ekgState.rytmeType=null; ekgState.frekvens=null;
+  ekgState.pq=null; ekgState.qrs=null; ekgState.qtc=null;
+  ekgState.ledningsAbn=[]; ekgState.avblok=null;
+  ekgState.akse=null; ekgState.qrsKomp=null;
+  ekgState.stDepression=[]; ekgState.stElevation=[]; ekgState.haengekoje=false;
+  ekgState.tTakker=[]; ekgState.qTakker=[];
+  ekkoState.aorta=null; ekkoState.aortaMM=null;
+  ekkoState.va=null; ekkoState.vaMM=null; ekkoState.ha=null;
+  ekkoState.myokardium=null; ekkoState.myokardiumMM=null;
+  ekkoState.lvStr=null; ekkoState.lvStrMM=null; ekkoState.lvFunk=null; ekkoState.lvDiast=null;
+  ekkoState.lvEF=null; ekkoState.lvRegionalitet=[]; ekkoState.lvPeakStrain=null;
+  ekkoState.rvStr=null; ekkoState.rvFunk=null; ekkoState.pulmtryk=null; ekkoState.pulmtrykMMHG=null; ekkoState.rvTapse=null;
+  ekkoState.venaCava=null; ekkoState.venaCavaMM=null;
+  aortaklapState.bicuspid=null; aortaklapState.morfologi=null; aortaklapState.abning=null;
+  aortaklapState.lvotDiam=null; aortaklapState.v1vti=null; aortaklapState.v2vti=null;
+  aortaklapState.as=null; aortaklapState.ai=null; aortaklapState.protese=null;
+  mitralklapState.prolapsAnt=null; mitralklapState.prolapsPost=null; mitralklapState.mi=null;
+  mitralklapState.descriptors=[]; mitralklapState.rf=null; mitralklapState.meanpg=null; mitralklapState.protese=null;
+  konklusionState.afli=null; konklusionState.aks=null; konklusionState.inkomp=null; konklusionState.hjertesvigt=null;
+  resetGridToRoot(); render();
+}
+
+/* ============================================================
+   NAVIGATION
+   ============================================================ */
+function spineDown(){ // swipe up -> advance down the page
+  if (spineIndex < spine.length-1){ spineIndex++; resetGridToRoot(); render(); }
+}
+function spineUp(){ // swipe down -> go back up the page
+  if (spineIndex > 0){ spineIndex--; resetGridToRoot(); render(); }
+}
+function goBack(){ // swipe right-to-left
+  if (activeNumberEntry){ numEntryCancel(); return; }
+  if (activeRegionPicker){ regionCancel(); return; }
+  if (activePicker){ activePicker = null; crumbs.pop(); resetGridToRoot(); render(); return; }
+  if (crumbs.length > 0){
+    crumbs.pop();
+    currentGrid = currentStop().grid(); // simplistic: branches here are one level deep
+    if (crumbs.length === 0) activeMultiState = null;
+    render();
+  }
+}
+
+/* ============================================================
+   CELL RESOLUTION
+   ============================================================ */
+function setResolvedValue(stopId, key, text){
+  const stop = spine.find(s=>s.id===stopId);
+  if (stop && stop.multi){
+    parts[stopId] = parts[stopId] || {};
+    parts[stopId][key] = text;
+  } else {
+    values[stopId] = text;
+  }
+}
+
+function numEntryDigit(d){
+  if (!activeNumberEntry) return;
+  if (activeNumberEntry.buffer.length >= 5) return;
+  activeNumberEntry.buffer += String(d);
+  render();
+}
+function numEntryBackspace(){
+  if (!activeNumberEntry) return;
+  activeNumberEntry.buffer = activeNumberEntry.buffer.slice(0, -1);
+  render();
+}
+function openNumberEntryFor(field, stateObj, unit, tmpl){
+  activeNumberEntry = { custom:{stateObj, field}, unit, tmpl, buffer:'' };
+  pushCrumb(field + ' …');
+  render();
+}
+
+function numEntryConfirm(){
+  if (!activeNumberEntry || activeNumberEntry.buffer === '') return;
+  const { stopId, key, tmpl, buffer, custom, pendingSex } = activeNumberEntry;
+  if (custom){
+    custom.stateObj[custom.field] = tmpl(buffer);
+    if (pendingSex) custom.stateObj.sex = pendingSex;
+  } else {
+    setResolvedValue(stopId, key, tmpl(buffer));
+  }
+  activeNumberEntry = null;
+  crumbs.pop();
+  render();
+}
+function numEntryCancel(){
+  activeNumberEntry = null;
+  crumbs.pop();
+  render();
+}
+function regionPick(i){
+  if (!activeRegionPicker) return;
+  const { stopId, key, tmpl, list, custom } = activeRegionPicker;
+  if (custom){
+    const val = tmpl(list[i]);
+    const arr = custom.stateObj[custom.field];
+    if (Array.isArray(arr)){
+      // multi-select: tap toggles membership, picker stays open so you
+      // can pick several leads (e.g. ST-depression in both V1 and V2)
+      // in one go instead of re-entering the picker each time.
+      const idx = arr.indexOf(val);
+      if (idx === -1) arr.push(val); else arr.splice(idx, 1);
+      render();
+      return;
+    } else {
+      custom.stateObj[custom.field] = val;
+    }
+  } else {
+    setResolvedValue(stopId, key, tmpl(list[i]));
+  }
+  activeRegionPicker = null;
+  crumbs.pop();
+  render();
+}
+function regionCancel(){
+  activeRegionPicker = null;
+  crumbs.pop();
+  render();
+}
+
+function pressCell(key){
+  if (activePicker){
+    // number keys select an option in the active picker
+    const idx = parseInt(key,10);
+    if (!isNaN(idx) && idx>=1 && idx<=activePicker.options.length){
+      pickOption(idx-1);
+    }
+    return;
+  }
+  const cell = currentGrid[key];
+  if (!cell) return;
+
+  if (cell.type === 'scenario-admission'){
+    scenarioState.admissionType = cell.text;
+    render();
+    return;
+  }
+  if (cell.type === 'scenario-agesex'){
+    activeNumberEntry = { custom:{stateObj:scenarioState, field:'age'}, unit:'år', tmpl:v=>v, buffer:'', pendingSex: cell.sex };
+    pushCrumb('Alder (' + cell.sex + ') …');
+    render();
+    return;
+  }
+  if (cell.type === 'stub'){
+    return; // visibly inert, no-op
+  }
+  if (cell.type === 'plain'){
+    setResolvedValue(currentStop().id, key, cell.text);
+    render();
+    return;
+  }
+  if (cell.type === 'stair'){
+    const useCustom = cell.stateObj && cell.field;
+    const id = currentStop().id + ':' + key + (useCustom ? ':' + cell.field : '');
+    const idx = (stairIndex[id] ?? -1) + 1;
+    const wrapped = idx % cell.options.length;
+    stairIndex[id] = wrapped;
+    if (useCustom){
+      cell.stateObj[cell.field] = cell.options[wrapped];
+    } else {
+      setResolvedValue(currentStop().id, key, cell.options[wrapped]);
+    }
+    render();
+    return;
+  }
+  if (cell.type === 'number'){
+    activeNumberEntry = { stopId: currentStop().id, key, unit: cell.unit, tmpl: cell.tmpl, buffer: '', fieldLabel: cell.label };
+    pushCrumb((cell.label || cell.unit || 'tal') + ' …');
+    render();
+    return;
+  }
+  if (cell.type === 'region'){
+    activeRegionPicker = { stopId: currentStop().id, key, tmpl: cell.tmpl, list: cell.list };
+    pushCrumb('region …');
+    render();
+    return;
+  }
+  if (cell.type === 'region-into'){
+    activeRegionPicker = { custom:{ stateObj: cell.stateObj, field: cell.field }, tmpl: cell.tmpl, list: cell.list };
+    pushCrumb('region …');
+    render();
+    return;
+  }
+  if (cell.type === 'single-leaf'){
+    cell.stateObj[cell.field] = cell.text;
+    render();
+    return;
+  }
+  if (cell.type === 'multi-leaf'){
+    if (!activeMultiState) return; // safety: shouldn't happen if entered via proper branch
+    const field = cell.field || 'karakter';
+    const arr = activeMultiState[field];
+    const i = arr.indexOf(cell.text);
+    if (i === -1) arr.push(cell.text); else arr.splice(i,1);
+    render();
+    return;
+  }
+  if (cell.type === 'branch'){
+    if (cell.onEnter){ cell.onEnter(); return; }
+    pushCrumb(cell.label);
+    currentGrid = cell.grid;
+    if (cell.onEnterExtra) cell.onEnterExtra();
+    render();
+    return;
+  }
+}
+const stairIndex = {};
+
+/* ============================================================
+   RENDERING
+   ============================================================ */
+const gridEl = document.getElementById('grid');
+const zeroEl = document.getElementById('zeroRow');
+const crumbEl = document.getElementById('breadcrumb');
+const spineLabelEl = document.getElementById('spineLabel');
+const previewEl = document.getElementById('preview');
+
+const KEY_ORDER = [7,8,9,4,5,6,1,2,3];
+
+function cellClass(cell, key){
+  if (!cell) return 'cell empty';
+  if (cell.type==='stub') return 'cell stub';
+  if (cell.type==='branch') return 'cell branch';
+  if (cell.type==='stair') return 'cell stair';
+  if (cell.type==='number') return 'cell number';
+  if (cell.type==='region') return 'cell region';
+  if (cell.type==='region-into') return 'cell region';
+  if (cell.type==='plain'){
+    // FIXED 2026-09-10: top-level leaf() cells (e.g. RF/risikofaktorer)
+    // had no selected-state case here at all, so tapping one wrote the
+    // value but the button never looked pressed — confusing on a
+    // touchscreen with no hover feedback. Mirror multi-leaf/single-leaf below.
+    const stop = currentStop();
+    const selected = stop.multi
+      ? (parts[stop.id] && parts[stop.id][key] === cell.text)
+      : (values[stop.id] === cell.text);
+    return 'cell' + (selected ? ' branch' : '');
+  }
+  if (cell.type==='multi-leaf'){
+    const field = cell.field || 'karakter';
+    const selected = activeMultiState && activeMultiState[field] && activeMultiState[field].includes(cell.text);
+    return 'cell' + (selected ? ' branch' : '');
+  }
+  if (cell.type==='scenario-admission'){
+    return 'cell' + (scenarioState.admissionType===cell.text ? ' branch' : '');
+  }
+  if (cell.type==='single-leaf'){
+    return 'cell' + (cell.stateObj[cell.field]===cell.text ? ' branch' : '');
+  }
+  if (cell.type==='scenario-agesex') return 'cell number';
+  return 'cell';
+}
+function cellSymbolTag(cell, key){
+  if (!cell) return '';
+  if (cell.type==='stair') return '*';
+  if (cell.type==='number') return '**';
+  if (cell.type==='region') return '#';
+  if (cell.type==='region-into') return '#';
+  if (cell.type==='branch') return '→';
+  if (cell.type==='stub') return '?';
+  if (cell.type==='scenario-agesex') return '**';
+  if (cell.type==='scenario-admission') return scenarioState.admissionType===cell.text ? '✓' : '';
+  if (cell.type==='plain'){
+    const stop = currentStop();
+    const selected = stop.multi
+      ? (parts[stop.id] && parts[stop.id][key] === cell.text)
+      : (values[stop.id] === cell.text);
+    return selected ? '✓' : '';
+  }
+  if (cell.type==='multi-leaf'){
+    const field = cell.field || 'karakter';
+    const selected = activeMultiState && activeMultiState[field] && activeMultiState[field].includes(cell.text);
+    return selected ? '✓' : '';
+  }
+  if (cell.type==='single-leaf'){
+    return cell.stateObj[cell.field]===cell.text ? '✓' : '';
+  }
+  return '';
+}
+function cellLabel(cell){
+  if (!cell) return '';
+  if (cell.type==='plain') return cell.text;
+  if (cell.type==='scenario-admission') return cell.text;
+  if (cell.type==='scenario-agesex') return 'Alder (' + cell.sex + ')';
+  if (cell.type==='multi-leaf') return cell.text;
+  if (cell.type==='single-leaf') return cell.text;
+  if (cell.type==='stub') return cell.note;
+  if (cell.type==='branch') return cell.label;
+  if (cell.type==='stair') return cell.label || (cell.options ? cell.options[0].split(' ')[0]+'…' : '');
+  if (cell.type==='number') return cell.label || ('tal ' + (cell.unit||''));
+  if (cell.type==='region') return cell.label || 'region…';
+  if (cell.type==='region-into') return cell.label || 'region…';
+  return '';
+}
+
+function stairCurrentLine(cell, key){
+  // Stair cells cycle their selected option internally via stairIndex on
+  // every tap, but cellLabel() always shows the same static button text
+  // (the label, or a derived name) — nothing on the button face changes
+  // between taps. On a touchscreen, with no hover/keyboard-repeat cues
+  // to fall back on, that reads as "the button didn't do anything" even
+  // though the underlying value is updating correctly. Show the
+  // currently-selected option under the label once the cell has been
+  // touched at least once, so a tap gives visible feedback.
+  if (cell && cell.type === 'stair'){
+    const useCustom = cell.stateObj && cell.field;
+    const id = currentStop().id + ':' + key + (useCustom ? ':' + cell.field : '');
+    const idx = stairIndex[id];
+    if (idx === undefined) return '';
+    return `<div class="cursel">✓ ${cell.options[idx]}</div>`;
+  }
+  // FIXED 2026-09-10: same feedback gap for branch cells that open a
+  // full-screen picker (stairBranch/numBranch) instead of cycling in place —
+  // e.g. AS/AI/Protese/Morfologi/Åbning, LVOT diam, V1/V2 VTI, RF%, meanPG,
+  // all the ekko grade+size fields, vitals, PQ/QRS/QTc, etc. Once picked,
+  // the button used to go straight back to its static label with no trace
+  // the value was saved. Read it straight off the attached stateObj/field.
+  if (cell && cell.type === 'branch' && cell.stateObj && cell.field){
+    const val = cell.stateObj[cell.field];
+    if (!val) return '';
+    return `<div class="cursel">✓ ${val}</div>`;
+  }
+  // region-into cells (ST-depr./ST-elev./T-takker/Q-takker, regional
+  // hypokinesi) store an array of picked leads/segments — same gap.
+  if (cell && cell.type === 'region-into' && cell.stateObj && cell.field){
+    const arr = cell.stateObj[cell.field];
+    if (!arr || !arr.length) return '';
+    return `<div class="cursel">✓ ${arr.join(', ')}</div>`;
+  }
+  return '';
+}
+
+function render(){
+  spineLabelEl.textContent = (currentStop().section ? currentStop().section+' — ' : '') + currentStop().lineLabel;
+
+  if (activeNumberEntry){
+    crumbEl.textContent = crumbs.join(' → ');
+    gridEl.innerHTML = '';
+    // digits 1-9 laid out exactly like the physical keypad, 0 in its own row
+    [7,8,9,4,5,6,1,2,3].forEach(d=>{
+      const c = document.createElement('div');
+      c.className = 'cell number';
+      c.innerHTML = `<div>${d}</div>`;
+      c.onclick = () => numEntryDigit(d);
+      gridEl.appendChild(c);
+    });
+    zeroEl.innerHTML = '';
+    const zero = document.createElement('div');
+    zero.className = 'cell number';
+    zero.innerHTML = `<div>0</div>`;
+    zero.onclick = () => numEntryDigit(0);
+    zeroEl.appendChild(zero);
+
+    const display = document.createElement('div');
+    display.style.gridColumn = '1 / -1';
+    display.style.textAlign = 'center';
+    display.style.fontSize = '20px';
+    display.style.fontFamily = 'monospace';
+    display.style.padding = '6px 0';
+    display.textContent = (activeNumberEntry.pendingSex ? activeNumberEntry.pendingSex.toUpperCase() + ' — ' : '') +
+                           (activeNumberEntry.fieldLabel ? activeNumberEntry.fieldLabel.toUpperCase() + ' — ' : '') +
+                           (activeNumberEntry.buffer || '—') + (activeNumberEntry.unit ? ' ' + activeNumberEntry.unit : '');
+    gridEl.insertBefore(display, gridEl.firstChild);
+
+    const controlsRow = document.createElement('div');
+    controlsRow.style.gridColumn = '1 / -1';
+    controlsRow.style.display = 'flex';
+    controlsRow.style.gap = '6px';
+    controlsRow.style.marginTop = '4px';
+    controlsRow.innerHTML = `
+      <button class="navbtn" style="flex:1" onclick="numEntryBackspace()">⌫ Slet</button>
+      <button class="navbtn" style="flex:1" onclick="numEntryConfirm()">✓ Bekræft</button>
+      <button class="navbtn" style="flex:1" onclick="numEntryCancel()">✕ Annullér</button>
+    `;
+    gridEl.appendChild(controlsRow);
+    renderPreview();
+    return;
+  }
+
+  if (activeRegionPicker){
+    crumbEl.textContent = crumbs.join(' → ');
+    gridEl.innerHTML = '';
+    const isMulti = activeRegionPicker.custom && Array.isArray(activeRegionPicker.custom.stateObj[activeRegionPicker.custom.field]);
+    activeRegionPicker.list.forEach((opt,i)=>{
+      const val = activeRegionPicker.tmpl(opt);
+      const selected = isMulti && activeRegionPicker.custom.stateObj[activeRegionPicker.custom.field].includes(val);
+      const d = document.createElement('div');
+      d.className = 'cell region' + (selected ? ' branch' : '');
+      d.innerHTML = `<div class="key">${i+1}</div><div>${opt}${selected ? ' ✓' : ''}</div>`;
+      d.onclick = () => regionPick(i);
+      gridEl.appendChild(d);
+    });
+    zeroEl.innerHTML = '';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.className = 'navbtn';
+    cancelBtn.textContent = isMulti ? '✓ Færdig' : '✕ Annullér';
+    cancelBtn.onclick = regionCancel;
+    zeroEl.appendChild(cancelBtn);
+    renderPreview();
+    return;
+  }
+
+  if (activePicker){
+    crumbEl.textContent = crumbs.join(' → ');
+    gridEl.innerHTML = '';
+    activePicker.options.forEach((opt,i)=>{
+      const d = document.createElement('div');
+      d.className = 'cell stair';
+      d.innerHTML = `<div class="key">${i+1}</div><div>${opt}</div>`;
+      d.onclick = () => pickOption(i);
+      gridEl.appendChild(d);
+    });
+    while (gridEl.children.length < 9){
+      const d = document.createElement('div'); d.className='cell empty'; gridEl.appendChild(d);
+    }
+    zeroEl.innerHTML = '';
+    renderPreview();
+    return;
+  }
+
+  crumbEl.textContent = crumbs.length ? crumbs.join(' → ') : '(groundfloor)';
+
+  gridEl.innerHTML = '';
+  KEY_ORDER.forEach(k=>{
+    const cell = currentGrid[k];
+    const d = document.createElement('div');
+    d.className = cellClass(cell, k);
+    if (cell){
+      d.innerHTML = `<div class="key">${k} ${cellSymbolTag(cell, k)}</div><div>${cellLabel(cell)}</div>${stairCurrentLine(cell, k)}`;
+      d.onclick = () => pressCell(k);
+    } else {
+      d.className = 'cell empty';
+    }
+    gridEl.appendChild(d);
+  });
+
+  zeroEl.innerHTML = '';
+  const zCell = currentGrid[0];
+  const zd = document.createElement('div');
+  zd.className = cellClass(zCell, 0);
+  if (zCell){
+    zd.innerHTML = `<div class="key">0 ${cellSymbolTag(zCell, 0)}</div><div>${cellLabel(zCell)}</div>${stairCurrentLine(zCell, 0)}`;
+    zd.onclick = () => pressCell(0);
+  } else { zd.className = 'cell empty'; }
+  zeroEl.appendChild(zd);
+
+  renderPreview();
+}
+
+function symptomSummaryNames(){
+  const names = [];
+  const bTouched = brystsmerterState.karakter.length || brystsmerterState.debut || brystsmerterState.varighed || brystsmerterState.vas || brystsmerterState.forvaerrende || brystsmerterState.lindrende;
+  if (bTouched) names.push('brystsmerter');
+  const dTouched = dyspnoeState.nyha || dyspnoeState.descriptors.length;
+  if (dTouched) names.push('åndenød');
+  const pTouched = palpitationerState.descriptors.length || palpitationerState.varighed;
+  if (pTouched) names.push('palpitationer');
+  const sTouched = synkopeState.descriptors.length || synkopeState.varsel || synkopeState.varighed || synkopeState.omstaendigheder;
+  if (sTouched) names.push('synkope');
+  const hTouched = haevedeBenState.grad;
+  if (hTouched) names.push('hævede ben');
+  const iTouched = infektionState.descriptors.length || infektionState.temperatur || infektionState.varighed;
+  if (iTouched) names.push('infektion/feber');
+  return names;
+}
+
+function renderPreview(){
+  let out = [];
+  let lastSection = null;
+  spine.forEach(stop=>{
+    if (stop.section && stop.section !== lastSection){
+      out.push(`\n${stop.section}` + (stop.section==='Klinik' ? ':' : ''));
+      lastSection = stop.section;
+      if (stop.section === 'Klinik'){
+        // Synthetic opening line: age/sex entered under Scenarium + symptom
+        // chosen later in the flow, combined here regardless of entry order.
+        const age = scenarioState.age;
+        const sex = scenarioState.sex;
+        const names = symptomSummaryNames();
+        const symptomPart = names.length ? names.join(' og ') : '*';
+        if (age && sex){
+          out.push(`${age} årig ${sex} med ${symptomPart}.`);
+        } else {
+          out.push(`[alder/køn ikke angivet] med ${symptomPart}.`);
+        }
+      }
+    }
+    if (stop.blankLineBefore) out.push('');
+    if (stop.id === 'klinik_scenario'){
+      const t = scenarioState.admissionType;
+      out.push(t ? `${t}.` : '*');
+      return;
+    }
+    if (stop.id === 'ekg'){
+      out.push(ekgLine1Sentence() ?? EKG_LINE1_DEFAULT);
+      out.push(ekgLine2Sentence() ?? EKG_LINE2_DEFAULT);
+      out.push(ekgLine3Sentence() ?? EKG_LINE3_DEFAULT);
+      return;
+    }
+    if (stop.id === 'ekko'){
+      out.push(ekkoLine1());
+      out.push(ekkoLine2());
+      out.push(ekkoLine3());
+      out.push(ekkoLine4());
+      out.push(ekkoLine5());
+      out.push(ekkoLine6());
+      out.push(ekkoLine7());
+      return;
+    }
+    if (stop.id === 'konklusion'){
+      out.push(konklusionAfliLine());
+      out.push(konklusionAksLine());
+      out.push(konklusionInkompLine());
+      out.push(konklusionHjertesvigtLine());
+      return;
+    }
+    let text;
+    if (stop.id === 'klinik_symptom'){
+      const bChunk = brystsmerterSentence();
+      const dChunk = dyspnoeSentence();
+      const pChunk = palpitationerSentence();
+      const sChunk = synkopeSentence();
+      const hChunk = haevedeBenSentence();
+      const iChunk = infektionSentence();
+      text = [bChunk, dChunk, pChunk, sChunk, hChunk, iChunk].filter(Boolean).join(' ') || null;
+      if (!text) text = stop.defaultText;
+    } else if (stop.multi && stop.sentences){
+      text = sentenceText(stop) ?? stop.defaultText;
+    } else if (stop.multi){
+      text = combinedText(stop.id) ?? stop.defaultText;
+    } else {
+      text = values[stop.id] ?? stop.defaultText;
+    }
+    if (text === null || text === undefined){
+      out.push(stop.linePrefix ? `${stop.linePrefix}*` : `[${stop.lineLabel}] *`);
+    } else {
+      out.push(`${stop.linePrefix||''}${text}`);
+    }
+  });
+  previewEl.textContent = out.join('\n').trim();
+}
+
+/* ============================================================
+   INPUT: keyboard + touch swipe
+   ============================================================ */
+document.addEventListener('keydown', e=>{
+  if (activeNumberEntry){
+    if (['0','1','2','3','4','5','6','7','8','9'].includes(e.key)){
+      numEntryDigit(parseInt(e.key,10));
+    } else if (e.key === 'Backspace'){
+      e.preventDefault(); numEntryBackspace();
+    } else if (e.key === 'Enter'){
+      numEntryConfirm();
+    } else if (e.key === 'Escape'){
+      numEntryCancel();
+    }
+    return;
+  }
+  if (activeRegionPicker){
+    const idx = parseInt(e.key,10);
+    if (!isNaN(idx) && idx>=1 && idx<=activeRegionPicker.list.length){
+      regionPick(idx-1);
+    } else if (e.key === 'Escape'){
+      regionCancel();
+    }
+    return;
+  }
+  if (['7','8','9','4','5','6','1','2','3','0'].includes(e.key)){
+    pressCell(parseInt(e.key,10));
+  } else if (e.key === 'Backspace'){
+    e.preventDefault(); goBack();
+  } else if (e.key === 'ArrowUp'){
+    spineDown();
+  } else if (e.key === 'ArrowDown'){
+    spineUp();
+  }
+});
+
+let touchStartX=0, touchStartY=0;
+document.getElementById('left').addEventListener('touchstart', e=>{
+  touchStartX = e.touches[0].clientX; touchStartY = e.touches[0].clientY;
+});
+document.getElementById('left').addEventListener('touchend', e=>{
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+  const THRESH = 40;
+  if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > THRESH){
+    if (dx < 0) goBack(); // right-to-left
+    // left-to-right: no-op, per spec
+  } else if (Math.abs(dy) > THRESH){
+    if (dy < 0) spineDown(); // swipe up
+    else spineUp();          // swipe down
+  }
+});
+
+/* ============================================================
+   INIT
+   ============================================================ */
+resetGridToRoot();
+render();
+</script>
+</body>
+</html>
