@@ -1,4 +1,4 @@
-const CACHE_NAME = "v3";
+const CACHE_NAME = "autonumpad-v4";
 
 const FILES_TO_CACHE = [
   "./",
@@ -22,7 +22,7 @@ self.addEventListener("activate", event => {
     caches.keys().then(keys => {
       return Promise.all(
         keys
-          .filter(key => key !== CACHE_NAME) // Delete all old caches
+          .filter(key => key.startsWith("autonumpad-") && key !== CACHE_NAME) // Only this app's old caches
           .map(key => caches.delete(key))
       );
     })
@@ -32,7 +32,7 @@ self.addEventListener("activate", event => {
 
 self.addEventListener("fetch", event => {
   event.respondWith(
-    caches.match(event.request).then(response => {
+    caches.open(CACHE_NAME).then(cache => cache.match(event.request)).then(response => {
       return response || fetch(event.request);
     })
   );

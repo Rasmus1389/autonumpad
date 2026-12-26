@@ -20,7 +20,7 @@
   }
 
   /* ---------- page shell: sticky mobile tab bar + panes below ---------- */
-  #pageWrap{ display:flex; flex-direction:column; height:100dvh; height:100vh; }
+  #pageWrap{ display:flex; flex-direction:column; height:100vh; height:100dvh; }
   #mobileTabs{
     display:flex; flex:none; border-bottom:1px solid var(--border); background:#fff;
     padding-top:env(safe-area-inset-top);
@@ -118,6 +118,7 @@
     line-height:1.55; border:1px solid var(--border); border-radius:6px; padding:12px;
     background:#fcfcfc; min-height:400px;
   }
+  #copyJournal{ position:sticky; top:0; width:100%; min-height:48px; margin-bottom:8px; font-size:15px; font-weight:600; background:#eef2ff; color:#243b8f; border:1px solid #c7d2ee; border-radius:6px; cursor:pointer; touch-action:manipulation; }
   .sectionHead{ font-weight:700; margin-top:10px; }
   .missing{ color:#b00; }
   .stubtext{ color:#b57; }
@@ -172,12 +173,20 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-work
       </div>
     </div>
     <div id="right">
+      <button type="button" id="copyJournal" onclick="copyJournal()">📋 Kopiér journal</button>
       <div id="preview"></div>
     </div>
   </div>
 </div>
 
 <script>
+function copyJournal(){
+  const btn = document.getElementById('copyJournal');
+  const done = msg => { btn.textContent = msg; setTimeout(() => btn.textContent = '📋 Kopiér journal', 2500); };
+  const failed = () => done('Kopiering fejlede – markér teksten manuelt');
+  if (!navigator.clipboard) return failed();
+  navigator.clipboard.writeText(document.getElementById('preview').textContent).then(() => done('✓ Kopieret'), failed);
+}
 function showView(name){
   document.body.classList.toggle('view-journal', name === 'journal');
   document.getElementById('tabNumpad').classList.toggle('active', name !== 'journal');
