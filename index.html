@@ -160,9 +160,9 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-work
         </div>
         <div id="hint">
           <span class="hint-kbd">Keyboard: number keys 7/8/9/4/5/6/1/2/3/0 select cells · Backspace = back ·
-          ArrowUp/ArrowDown = spine · On touch devices: swipe right→left = back, swipe up = next line, swipe down = previous line.</span>
+          ArrowUp/ArrowDown = spine · On touch devices: swipe left→right = back, swipe up = next line, swipe down = previous line.</span>
           <span class="hint-touch">Tap a cell to select. Tap a stair cell (orange) again to cycle its grades.
-          Swipe right→left = back · swipe up = next line · swipe down = previous line.
+          Swipe left→right = back · swipe up = next line · swipe down = previous line.
           Use the 📄 Journal tab above to check the note at any time.</span>
         </div>
       </div>
@@ -1237,7 +1237,7 @@ function spineDown(){ // swipe up -> advance down the page
 function spineUp(){ // swipe down -> go back up the page
   if (!onSidetrack() && spineIndex > 0){ spineIndex--; resetGridToRoot(); render(); }
 }
-function goBack(){ // swipe right-to-left
+function goBack(){ // swipe left-to-right
   if (activeNumberEntry){ numEntryCancel(); return; }
   if (activeRegionPicker){ regionCancel(); return; }
   if (activePicker){ activePicker = null; crumbs.pop(); render(); return; }
@@ -1816,8 +1816,8 @@ document.getElementById('left').addEventListener('touchend', e=>{
   const dy = e.changedTouches[0].clientY - touchStartY;
   const THRESH = 40;
   if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > THRESH){
-    if (dx < 0) goBack(); // right-to-left
-    // left-to-right: no-op, per spec
+    if (dx > 0) goBack(); // left-to-right: drag the previous level in, like vertical scrolling
+    // right-to-left: no-op
   } else if (Math.abs(dy) > THRESH && document.getElementById('leftScroll').scrollTop === touchStartScroll){
     // change line only if this drag did not scroll the pane
     if (dy < 0) spineDown(); // swipe up
