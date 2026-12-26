@@ -1659,11 +1659,6 @@ function render(){
     zd.onclick = () => pressCell(0);
   } else { zd.className = 'cell empty'; }
   zeroEl.appendChild(zd);
-  if (navStack.length){
-    const done = document.createElement('button');
-    done.type = 'button'; done.className = 'navbtn'; done.textContent = '✓ Færdig'; done.onclick = goBack;
-    zeroEl.appendChild(done);
-  }
 
   renderPreview();
 }

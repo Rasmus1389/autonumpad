@@ -1,4 +1,4 @@
-const CACHE_NAME = "autonumpad-v6";
+const CACHE_NAME = "autonumpad-v7";
 
 const FILES_TO_CACHE = [
   "./",
