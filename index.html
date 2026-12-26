@@ -119,6 +119,7 @@
     background:#fcfcfc; min-height:400px;
   }
   #copyJournal{ position:sticky; top:0; width:100%; min-height:48px; margin-bottom:8px; font-size:15px; font-weight:600; background:#eef2ff; color:#243b8f; border:1px solid #c7d2ee; border-radius:6px; cursor:pointer; touch-action:manipulation; }
+  button.navbtn.nudge, button.navbtn.nudge:hover{ background:#243b8f; color:#fff; border-color:#243b8f; }
   .sectionHead{ font-weight:700; margin-top:10px; }
   .missing{ color:#b00; }
   .stubtext{ color:#b57; }
@@ -158,17 +159,16 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-work
         </div>
         <div id="hint">
           <span class="hint-kbd">Keyboard: number keys 7/8/9/4/5/6/1/2/3/0 select cells · Backspace = back ·
-          ArrowUp/ArrowDown = spine · On touch devices: swipe right→left = back,
-          swipe up = spine down, swipe down = spine up.</span>
+          ArrowUp/ArrowDown = spine · On touch devices: swipe right→left = back.</span>
           <span class="hint-touch">Tap a cell to select. Tap a stair cell (orange) again to cycle its grades.
-          Swipe right→left = back · swipe up = next line · swipe down = previous line.
+          Swipe right→left = back. Change line with the buttons.
           Use the 📄 Journal tab above to check the note at any time.</span>
         </div>
       </div>
       <div id="controls">
-        <button class="navbtn" onclick="goBack()">◀ Back (swipe R→L)</button>
-        <button class="navbtn" onclick="spineUp()">▲ Spine up (swipe ↑)</button>
-        <button class="navbtn" onclick="spineDown()">▼ Spine down (swipe ↓)</button>
+        <button class="navbtn" onclick="goBack()">◀ Tilbage</button>
+        <button class="navbtn" onclick="spineUp()">▲ Forrige linje</button>
+        <button class="navbtn" id="nextLine" onclick="spineDown()">▼ Næste linje</button>
         <button class="navbtn" onclick="resetAll()">⟲ Reset all</button>
       </div>
     </div>
@@ -1172,10 +1172,13 @@ let promptingNumber = null;// {cellKey, def} while awaiting numeric input
 
 function currentStop(){ return spine[spineIndex]; }
 
+let navStack = [];   // submenu history, one entry per step
+let touchedLines = {}; let lastPreview = null; let lastLine = null;
 function pushCrumb(label){ crumbs.push(label); }
 function popCrumbToBrystsmerter(){ crumbs.pop(); }
 
 function resetGridToRoot(){
+  navStack = [];
   crumbs = [];
   currentGrid = currentStop().grid();
   activePicker = null;
@@ -1185,6 +1188,7 @@ function resetGridToRoot(){
 }
 
 function resetAll(){
+  touchedLines = {}; lastPreview = null;
   spineIndex = 0; values = {}; parts = {}; activeNumberEntry = null; activeRegionPicker = null; activeMultiState = null;
   Object.keys(stairIndex).forEach(k => delete stairIndex[k]);
   scenarioState.admissionType=null; scenarioState.age=null; scenarioState.sex=null;
@@ -1230,13 +1234,23 @@ function spineUp(){ // swipe down -> go back up the page
 function goBack(){ // swipe right-to-left
   if (activeNumberEntry){ numEntryCancel(); return; }
   if (activeRegionPicker){ regionCancel(); return; }
-  if (activePicker){ activePicker = null; crumbs.pop(); resetGridToRoot(); render(); return; }
-  if (crumbs.length > 0){
+  if (activePicker){ activePicker = null; crumbs.pop(); render(); return; }
+  if (navStack.length > 0){
+    const prev = navStack.pop();
     crumbs.pop();
-    currentGrid = currentStop().grid(); // simplistic: branches here are one level deep
-    if (crumbs.length === 0) activeMultiState = null;
+    currentGrid = prev.grid;
+    activeMultiState = prev.multi;
     render();
   }
+}
+
+// A submenu that is one pure list of single choices closes itself after a tap
+function returnIfSingleChoice(){
+  if (!navStack.length || currentStop().multi) return;
+  const cells = Object.values(currentGrid).filter(Boolean);
+  const first = cells[0];
+  if (cells.every(c => c.type === 'plain') ||
+      cells.every(c => c.type === 'single-leaf' && c.field === first.field && c.stateObj === first.stateObj)) goBack();
 }
 
 /* ============================================================
@@ -1346,6 +1360,7 @@ function pressCell(key){
   if (cell.type === 'plain'){
     setResolvedValue(currentStop().id, key, cell.text);
     render();
+    returnIfSingleChoice();
     return;
   }
   if (cell.type === 'stair'){
@@ -1383,6 +1398,7 @@ function pressCell(key){
   if (cell.type === 'single-leaf'){
     cell.stateObj[cell.field] = cell.text;
     render();
+    returnIfSingleChoice();
     return;
   }
   if (cell.type === 'multi-leaf'){
@@ -1396,6 +1412,7 @@ function pressCell(key){
   }
   if (cell.type === 'branch'){
     if (cell.onEnter){ cell.onEnter(); return; }
+    navStack.push({ grid: currentGrid, multi: activeMultiState });
     pushCrumb(cell.label);
     currentGrid = cell.grid;
     if (cell.onEnterExtra) cell.onEnterExtra();
@@ -1530,7 +1547,7 @@ function stairCurrentLine(cell, key){
 }
 
 function render(){
-  spineLabelEl.textContent = (currentStop().section ? currentStop().section+' — ' : '') + currentStop().lineLabel;
+  spineLabelEl.textContent = (currentStop().section ? currentStop().section+' — ' : '') + currentStop().lineLabel + ' (linje ' + (spineIndex+1) + ' af ' + spine.length + ')';
 
   if (activeNumberEntry){
     crumbEl.textContent = crumbs.join(' → ');
@@ -1642,6 +1659,11 @@ function render(){
     zd.onclick = () => pressCell(0);
   } else { zd.className = 'cell empty'; }
   zeroEl.appendChild(zd);
+  if (navStack.length){
+    const done = document.createElement('button');
+    done.type = 'button'; done.className = 'navbtn'; done.textContent = '✓ Færdig'; done.onclick = goBack;
+    zeroEl.appendChild(done);
+  }
 
   renderPreview();
 }
@@ -1737,6 +1759,9 @@ function renderPreview(){
     }
   });
   previewEl.textContent = out.join('\n').trim();
+  if (lastLine === spineIndex && lastPreview !== null && previewEl.textContent !== lastPreview) touchedLines[spineIndex] = true;
+  lastPreview = previewEl.textContent; lastLine = spineIndex;
+  document.getElementById('nextLine').classList.toggle('nudge', !!touchedLines[spineIndex] && spineIndex < spine.length-1);
 }
 
 /* ============================================================
@@ -1786,9 +1811,6 @@ document.getElementById('left').addEventListener('touchend', e=>{
   if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > THRESH){
     if (dx < 0) goBack(); // right-to-left
     // left-to-right: no-op, per spec
-  } else if (Math.abs(dy) > THRESH){
-    if (dy < 0) spineDown(); // swipe up
-    else spineUp();          // swipe down
   }
 });
 
