@@ -119,6 +119,7 @@
     background:#fcfcfc; min-height:400px;
   }
   #copyJournal{ position:sticky; top:0; width:100%; min-height:48px; margin-bottom:8px; font-size:15px; font-weight:600; background:#eef2ff; color:#243b8f; border:1px solid #c7d2ee; border-radius:6px; cursor:pointer; touch-action:manipulation; }
+  button.navbtn:disabled, button.navbtn:disabled:hover{ opacity:.35; cursor:default; background:#fff; }
   button.navbtn.nudge, button.navbtn.nudge:hover{ background:#243b8f; color:#fff; border-color:#243b8f; }
   .sectionHead{ font-weight:700; margin-top:10px; }
   .missing{ color:#b00; }
@@ -166,8 +167,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-work
         </div>
       </div>
       <div id="controls">
-        <button class="navbtn" onclick="goBack()">◀ Tilbage</button>
-        <button class="navbtn" onclick="spineUp()">▲ Forrige linje (swipe ↓)</button>
+        <button class="navbtn" id="backBtn" onclick="goBack()">◀ Tilbage</button>
+        <button class="navbtn" id="prevLine" onclick="spineUp()">▲ Forrige linje (swipe ↓)</button>
         <button class="navbtn" id="nextLine" onclick="spineDown()">▼ Næste linje (swipe ↑)</button>
         <button class="navbtn" onclick="resetAll()">⟲ Reset all</button>
       </div>
@@ -1225,11 +1226,16 @@ function resetAll(){
 /* ============================================================
    NAVIGATION
    ============================================================ */
+// Lines can only be changed from the main track (the line's own groundfloor grid).
+// On a sidetrack (submenu, picker, number entry) the way out is Tilbage.
+function onSidetrack(){
+  return !!(navStack.length || activePicker || activeNumberEntry || activeRegionPicker);
+}
 function spineDown(){ // swipe up -> advance down the page
-  if (spineIndex < spine.length-1){ spineIndex++; resetGridToRoot(); render(); }
+  if (!onSidetrack() && spineIndex < spine.length-1){ spineIndex++; resetGridToRoot(); render(); }
 }
 function spineUp(){ // swipe down -> go back up the page
-  if (spineIndex > 0){ spineIndex--; resetGridToRoot(); render(); }
+  if (!onSidetrack() && spineIndex > 0){ spineIndex--; resetGridToRoot(); render(); }
 }
 function goBack(){ // swipe right-to-left
   if (activeNumberEntry){ numEntryCancel(); return; }
@@ -1547,6 +1553,10 @@ function stairCurrentLine(cell, key){
 }
 
 function render(){
+  const side = onSidetrack();
+  document.getElementById('prevLine').disabled = side;
+  document.getElementById('nextLine').disabled = side;
+  document.getElementById('backBtn').classList.toggle('nudge', side);
   spineLabelEl.textContent = (currentStop().section ? currentStop().section+' — ' : '') + currentStop().lineLabel + ' (linje ' + (spineIndex+1) + ' af ' + spine.length + ')';
 
   if (activeNumberEntry){
@@ -1756,7 +1766,7 @@ function renderPreview(){
   previewEl.textContent = out.join('\n').trim();
   if (lastLine === spineIndex && lastPreview !== null && previewEl.textContent !== lastPreview) touchedLines[spineIndex] = true;
   lastPreview = previewEl.textContent; lastLine = spineIndex;
-  document.getElementById('nextLine').classList.toggle('nudge', !!touchedLines[spineIndex] && spineIndex < spine.length-1);
+  document.getElementById('nextLine').classList.toggle('nudge', !onSidetrack() && !!touchedLines[spineIndex] && spineIndex < spine.length-1);
 }
 
 /* ============================================================
