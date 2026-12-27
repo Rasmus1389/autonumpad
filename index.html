@@ -273,7 +273,7 @@ var brystsmerterState = { karakter:[], varighed:null, debut:null, vas:null, forv
 // shared floor-independent stairs (per sheet: "stairs are independent of
 // floor, seen anywhere, same grid location, cycle via repeated press")
 const DEBUT_OPTIONS = ['Akut over minutter','Perakut over sek.','Gradvist over timer','Gradvist over dage','Gradvist over uger'];
-const VARIGHED_OPTIONS = ['Sekunder','Timer','Dage','Uger','Måneder','År'];
+const VARIGHED_OPTIONS = ['Sekunder','Minutter','Timer','Dage','Uger','Måneder','År'];
 // FORVAERRENDE/LINDRENDE OPTIONS — added 2026-09-11 per Rasmus (sheet had no
 // concrete list; these are his own option sets, index 0 = default/least
 // notable state, matching the stair convention used everywhere else).
@@ -288,7 +288,7 @@ function brystsmerterGrid(){
     4: leaf_multi('Stikken'),
     5: stairBranch('forvaerrende', brystsmerterState, FORVAERRENDE_OPTIONS, 'Forværrende'),
     6: stairBranch('lindrende', brystsmerterState, LINDRENDE_OPTIONS, 'Lindrende'),
-    1: stairBranch('varighed', brystsmerterState, VARIGHED_OPTIONS, 'Varighed'),
+    1: branch(null, { label:'Varighed', stateObj: brystsmerterState, field:'varighed', onEnter: () => openVarighedCombo('varighed', brystsmerterState) }),
     2: stairBranch('debut', brystsmerterState, DEBUT_OPTIONS, 'Debut'),
     3: numBranch('vas', brystsmerterState, '', v=>v, 'VAS (0-10)'),
   };
@@ -518,9 +518,10 @@ function ekgLine1Sentence(){
   return parts.join(' ');
 }
 function ekgLine2Sentence(){
-  if (!ekgState.akse && !ekgState.qrsKomp) return null;
+  const wide = ekgState.ledningsAbn.length > 0 || parseFloat(ekgState.qrs) >= 120;
+  if (!ekgState.akse && !ekgState.qrsKomp && !wide) return null;
   const akse = ekgState.akse || 'Normal akse';
-  const qrs = ekgState.qrsKomp || 'Smalle QRS komplekser';
+  const qrs = ekgState.qrsKomp || (wide ? 'QRS komp.: *' : 'Smalle QRS komplekser');
   return `${akse}. ${qrs}, ingen hypertrofi.`;
 }
 function ekgLine3Sentence(){
@@ -674,9 +675,21 @@ function aortaklapGrid(){
   };
 }
 function aortaklapSentence(){
-  const parts = [aortaklapState.as ?? AS_OPTIONS[0], aortaklapState.ai ?? AI_OPTIONS[0]];
-  parts.push(aortaklapState.morfologi ?? AORTAKLAP_MORFOLOGI_OPTIONS[0]);
-  parts.push(aortaklapState.abning ?? AORTAKLAP_ABNING_OPTIONS[0]);
+  // A normal default is never printed next to a finding that contradicts it.
+  const st = aortaklapState;
+  const prosthesis = !!st.protese;
+  const stenosis = (st.as && st.as !== AS_OPTIONS[0])
+    || (st.abning && st.abning !== AORTAKLAP_ABNING_OPTIONS[0])
+    || (st.protese && st.protese.startsWith('Stenotisk'));
+  const parts = [
+    st.as ?? (stenosis ? 'AS: *' : AS_OPTIONS[0]),
+    st.ai ?? AI_OPTIONS[0],
+  ];
+  // native-valve defaults do not apply to a prosthesis
+  if (st.morfologi) parts.push(st.morfologi);
+  else if (!prosthesis) parts.push(stenosis || st.bicuspid ? 'Morfologi: *' : AORTAKLAP_MORFOLOGI_OPTIONS[0]);
+  if (st.abning) parts.push(st.abning);
+  else if (!prosthesis) parts.push(stenosis ? 'Åbning: *' : AORTAKLAP_ABNING_OPTIONS[0]);
   if (aortaklapState.bicuspid) parts.push(aortaklapState.bicuspid);
   if (aortaklapState.lvotDiam) parts.push('LVOT diam ' + aortaklapState.lvotDiam);
   if (aortaklapState.v1vti) parts.push('V1 VTI ' + aortaklapState.v1vti);
@@ -800,14 +813,14 @@ function ekkoLine5(){
   return parts.join('. ') + '.';
 }
 function ekkoLine6(){
-  const lv = [ekkoState.lvStr ?? LV_STR_OPTIONS[0], ekkoState.lvFunk ?? LV_FUNK_OPTIONS[0], ekkoState.lvDiast ?? LV_DIAST_OPTIONS[0]];
+  const lv = [ekkoState.lvStr ?? LV_STR_OPTIONS[0], ekkoState.lvFunk ?? (parseFloat(ekkoState.lvEF) < 50 ? 'Funktion LV: *' : LV_FUNK_OPTIONS[0]), ekkoState.lvDiast ?? LV_DIAST_OPTIONS[0]];
   if (ekkoState.lvStrMM) lv.push('Størrelse LV ' + ekkoState.lvStrMM);
   if (ekkoState.lvEF) lv.push('EF ' + ekkoState.lvEF);
   if (ekkoState.lvRegionalitet.length) lv.push(ekkoState.lvRegionalitet.join(', '));
   if (ekkoState.lvPeakStrain) lv.push('Peak syst strain ' + ekkoState.lvPeakStrain);
-  const rv = [ekkoState.rvStr ?? RV_STR_OPTIONS[0], ekkoState.rvFunk ?? RV_FUNK_OPTIONS[0]];
+  const rv = [ekkoState.rvStr ?? RV_STR_OPTIONS[0], ekkoState.rvFunk ?? (parseFloat(ekkoState.rvTapse) < 17 ? 'Funktion RV: *' : RV_FUNK_OPTIONS[0])];
   if (ekkoState.rvTapse) rv.push('TAPSE ' + ekkoState.rvTapse);
-  rv.push(ekkoState.pulmtryk ?? PULMTRYK_OPTIONS[0]);
+  rv.push(ekkoState.pulmtryk ?? (parseFloat(ekkoState.pulmtrykMMHG) > 35 ? 'Pulm.tryk: *' : PULMTRYK_OPTIONS[0]));
   if (ekkoState.pulmtrykMMHG) rv.push('PASP ' + ekkoState.pulmtrykMMHG);
   return lv.join('. ') + '. ' + rv.join('. ') + '.';
 }
@@ -929,30 +942,27 @@ function pickOption(i){
 /* ------------------------------------------------------------
    KONKLUSION — added 2026-09-11 per Rasmus. 4 independent stair fields,
    one per grid key (7/8/9/4); each cycles via the same full-screen
-   stairBranch picker used everywhere else. Index 0 of each options array
-   is the default/least-pathological state and is what prints if the
-   field is never touched (matching the EKG groundfloor's LINE_DEFAULT
-   pattern) — these are NOT omitted from output like brystsmerter's
-   optional fields, they always produce a line.
+   stairBranch picker used everywhere else. No defaults (2026-12-27): a
+   line prints only when picked; nothing picked prints '*'.
    ------------------------------------------------------------ */
 var konklusionState = { afli:null, aks:null, inkomp:null, hjertesvigt:null };
-const KONK_AFLI_OPTIONS = ['Velreguleret','Påskyndet AFli','AFli sekundær','AFli overblokkeret','AFla påskyndet','AFla sekundær'];
-const KONK_AKS_OPTIONS = ['AKS smerter ophørt','AKS obs. smerter pågående','NSTEMI','UAP med ekg dynamik','UAP uden ekg forandringer'];
+const KONK_AFLI_OPTIONS = ['Påskyndet AFli','AFli sekundær','AFli overblokkeret','AFla påskyndet','AFla sekundær'];
+const KONK_AKS_OPTIONS = ['AKS','AKS smerter ophørt','NSTEMI','UAP med ekg dynamik','UAP uden ekg forandringer'];
 const KONK_INKOMP_OPTIONS = ['Venstresidigt inkompenseret','Inkompenseret sek. til påskyndet AFli','Højresidigt inkomp.','Venstre- og højresidigt inkomp.'];
 const KONK_HJERTESVIGT_OPTIONS = ['Hjertesvigt velkompenseret','Hjertesvigt og inkompenseret','Hjertesvigt sek. til arytmi','Hjertesvigt sek. til klapsygdom'];
 
 function konklusionGrid(){
   return {
     7: stairBranch('afli', konklusionState, KONK_AFLI_OPTIONS, 'Atrieflimren'),
-    8: stairBranch('aks', konklusionState, KONK_AKS_OPTIONS, 'AKS obs.'),
+    8: stairBranch('aks', konklusionState, KONK_AKS_OPTIONS, 'AKS'),
     9: stairBranch('inkomp', konklusionState, KONK_INKOMP_OPTIONS, 'Inkompenseret'),
     4: stairBranch('hjertesvigt', konklusionState, KONK_HJERTESVIGT_OPTIONS, 'Hjertesvigt'),
   };
 }
-function konklusionAfliLine(){ return (konklusionState.afli || KONK_AFLI_OPTIONS[0]) + '.'; }
-function konklusionAksLine(){ return (konklusionState.aks || KONK_AKS_OPTIONS[0]) + '.'; }
-function konklusionInkompLine(){ return (konklusionState.inkomp || KONK_INKOMP_OPTIONS[0]) + '.'; }
-function konklusionHjertesvigtLine(){ return (konklusionState.hjertesvigt || KONK_HJERTESVIGT_OPTIONS[0]) + '.'; }
+function konklusionAfliLine(){ return konklusionState.afli ? konklusionState.afli + '.' : null; }
+function konklusionAksLine(){ return konklusionState.aks ? konklusionState.aks + '.' : null; }
+function konklusionInkompLine(){ return konklusionState.inkomp ? konklusionState.inkomp + '.' : null; }
+function konklusionHjertesvigtLine(){ return konklusionState.hjertesvigt ? konklusionState.hjertesvigt + '.' : null; }
 
 /* ------------------------------------------------------------
    SPINE — one entry per journal line. Each has:
@@ -1130,9 +1140,8 @@ var spine = [
 
 
   // ---------------- KONKLUSION ----------------
-  // Added 2026-09-11 per Rasmus: 4 independent stair fields, each defaults
-  // (index 0) to the least-pathological/normal state and always produces a
-  // line, same convention as the EKG groundfloor's LINE_DEFAULT constants.
+  // Added 2026-09-11 per Rasmus: 4 independent stair fields, no defaults;
+  // each produces a line only when picked.
   {
     id:'konklusion', section:null, lineLabel:'Konklusion',
     defaultText: null,
@@ -1364,7 +1373,14 @@ function pressCell(key){
     return; // visibly inert, no-op
   }
   if (cell.type === 'plain'){
-    setResolvedValue(currentStop().id, key, cell.text);
+    const stop = currentStop();
+    const selected = stop.multi ? parts[stop.id]?.[key] === cell.text : values[stop.id] === cell.text;
+    if (selected){ // second tap removes the selection
+      if (stop.multi) delete parts[stop.id][key]; else delete values[stop.id];
+      render();
+      return;
+    }
+    setResolvedValue(stop.id, key, cell.text);
     render();
     returnIfSingleChoice();
     return;
@@ -1734,10 +1750,9 @@ function renderPreview(){
       return;
     }
     if (stop.id === 'konklusion'){
-      out.push(konklusionAfliLine());
-      out.push(konklusionAksLine());
-      out.push(konklusionInkompLine());
-      out.push(konklusionHjertesvigtLine());
+      out.push('\nKonklusion:');
+      const lines = [konklusionAfliLine(), konklusionAksLine(), konklusionInkompLine(), konklusionHjertesvigtLine()].filter(Boolean);
+      out.push(lines.length ? lines.join('\n') : '*');
       return;
     }
     let text;
